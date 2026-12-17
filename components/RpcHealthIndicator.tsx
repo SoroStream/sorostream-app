@@ -11,7 +11,7 @@
  * A tooltip appears on hover/focus with the last-check timestamp and latency.
  * A full-width banner is rendered when the RPC has been unreachable for > 60 s.
  */
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRpcHealth, type RpcStatus } from "@/src/lib/useRpcHealth";
 
 // ── Visual helpers ──────────────────────────────────────────────────────────
@@ -66,6 +66,42 @@ export function RpcUnreachableBanner() {
 export default function RpcHealthIndicator() {
   const { status, latencyMs, lastChecked } = useRpcHealth();
   const tooltipId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const lastPointerTypeRef = useRef<string | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const tooltipVisible = hovered || focused || pinned;
+
+  // Touch devices need an explicit tap target: hover/focus CSS alone leaves
+  // the tooltip open with no reliable dismiss path (#1055).
+  useEffect(() => {
+    if (!pinned) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setPinned(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPinned(false);
+        setFocused(false);
+        buttonRef.current?.blur();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pinned]);
 
   const dotColor = STATUS_COLOR[status];
   const pulse = STATUS_PULSE[status];
@@ -78,12 +114,40 @@ export default function RpcHealthIndicator() {
   if (status === "unreachable") tooltipLines.push("Endpoint not responding");
 
   return (
-    <div className="relative group flex items-center">
+    <div ref={containerRef} className="relative flex items-center">
       {/* Accessible dot button */}
       <button
+        ref={buttonRef}
         type="button"
         aria-label={ariaLabel}
         aria-describedby={tooltipId}
+        aria-expanded={tooltipVisible}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "touch") setHovered(true);
+        }}
+        onPointerLeave={() => setHovered(false)}
+        onMouseEnter={() => {
+          if (lastPointerTypeRef.current !== "touch") setHovered(true);
+        }}
+        onMouseLeave={() => setHovered(false)}
+        onPointerDown={(event) => {
+          lastPointerTypeRef.current = event.pointerType;
+          if (event.pointerType === "touch") setFocused(false);
+        }}
+        onFocus={() => {
+          if (lastPointerTypeRef.current !== "touch") setFocused(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          setPinned(false);
+        }}
+        onClick={() => {
+          const pointerType = lastPointerTypeRef.current;
+          lastPointerTypeRef.current = null;
+          if (pointerType !== "mouse" && pointerType !== "pen") {
+            setPinned((value) => !value);
+          }
+        }}
         className="flex items-center justify-center w-6 h-6 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
       >
         <span
@@ -92,12 +156,12 @@ export default function RpcHealthIndicator() {
         />
       </button>
 
-      {/* Tooltip — appears on hover or keyboard focus */}
+      {/* Tooltip — hover/focus on precise pointers, tap-to-toggle on touch */}
       {tooltipLines.length > 0 && (
         <div
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none absolute end-0 top-8 z-50 hidden group-hover:block group-focus-within:block min-w-max rounded-lg bg-gray-700 px-3 py-2 shadow-xl text-xs text-gray-100 space-y-0.5 border border-gray-600"
+          className={`${tooltipVisible ? "block" : "hidden"} pointer-events-none absolute end-0 top-8 z-50 min-w-max rounded-lg bg-gray-700 px-3 py-2 shadow-xl text-xs text-gray-100 space-y-0.5 border border-gray-600`}
         >
           <p className="font-semibold text-white capitalize">{status}</p>
           {tooltipLines.map((line) => (

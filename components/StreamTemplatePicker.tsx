@@ -3,8 +3,10 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   BUILT_IN_TEMPLATES,
+  findBuiltInTemplateByLabel,
   getSavedTemplates,
   saveTemplate,
+  updateTemplate,
   deleteTemplate,
   templateToSeconds,
   type SavedTemplate,
@@ -31,6 +33,8 @@ export default function StreamTemplatePicker({
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [saveLabel, setSaveLabel] = useState("");
   const [saveDescription, setSaveDescription] = useState("");
+  const [pendingDuplicate, setPendingDuplicate] = useState<SavedTemplate | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     setSavedTemplates(getSavedTemplates());
@@ -40,14 +44,14 @@ export default function StreamTemplatePicker({
     refresh();
   }, [refresh]);
 
-  const handleSave = () => {
-    if (!saveLabel.trim()) return;
+  const buildTemplatePayload = (): Omit<SavedTemplate, "id"> => {
+    const label = saveLabel.trim();
     const days = currentDuration ? Math.floor(currentDuration / 86400) : 0;
     const hours = currentDuration ? Math.floor((currentDuration % 86400) / 3600) : 0;
     const minutes = currentDuration ? Math.floor((currentDuration % 3600) / 60) : 0;
-    const result = saveTemplate({
-      label: saveLabel.trim(),
-      description: saveDescription.trim() || saveLabel.trim(),
+    return {
+      label,
+      description: saveDescription.trim() || label,
       days,
       hours,
       minutes,
@@ -55,12 +59,69 @@ export default function StreamTemplatePicker({
       recipient: currentRecipient || undefined,
       token: currentToken || undefined,
       cliffDate: currentCliffDate || undefined,
-    });
-    if (result) {
-      setShowSaveForm(false);
-      setSaveLabel("");
-      setSaveDescription("");
+    };
+  };
+
+  const resetSaveForm = () => {
+    setShowSaveForm(false);
+    setSaveLabel("");
+    setSaveDescription("");
+    setPendingDuplicate(null);
+    setSaveError(null);
+  };
+
+  const persistNewTemplate = (payload: Omit<SavedTemplate, "id">) => {
+    try {
+      const result = saveTemplate(payload);
+      if (result) {
+        resetSaveForm();
+        refresh();
+      } else {
+        setSaveError("Failed to save template. You may have reached the maximum limit.");
+      }
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save template.");
+    }
+  };
+
+  const handleSave = () => {
+    if (!saveLabel.trim()) return;
+    const payload = buildTemplatePayload();
+    const builtIn = findBuiltInTemplateByLabel(payload.label);
+    if (builtIn) {
+      setSaveError(`"${builtIn.label}" is a built-in template. Choose a different name.`);
+      return;
+    }
+
+    const normalizedLabel = payload.label.toLowerCase();
+    const existing = savedTemplates.find(
+      (template) => template.label.trim().toLowerCase() === normalizedLabel,
+    );
+    if (existing) {
+      setPendingDuplicate(existing);
+      setSaveError(null);
+      return;
+    }
+
+    persistNewTemplate(payload);
+  };
+
+  const handleConfirmReplace = () => {
+    if (!pendingDuplicate) return;
+    const updated = updateTemplate(pendingDuplicate.id, buildTemplatePayload());
+    if (updated) {
+      resetSaveForm();
       refresh();
+    } else {
+      setSaveError("Failed to update template. Please try again.");
+    }
+  };
+
+  const handleToggleSaveForm = () => {
+    if (showSaveForm) {
+      resetSaveForm();
+    } else {
+      setShowSaveForm(true);
     }
   };
 
@@ -77,7 +138,7 @@ export default function StreamTemplatePicker({
         {currentDuration && currentDuration > 0 && (
           <button
             type="button"
-            onClick={() => setShowSaveForm((v) => !v)}
+            onClick={handleToggleSaveForm}
             className="text-xs text-green-400 hover:text-green-300 transition-colors"
           >
             {showSaveForm ? "Cancel" : "+ Save as template"}
@@ -90,7 +151,11 @@ export default function StreamTemplatePicker({
           <input
             type="text"
             value={saveLabel}
-            onChange={(e) => setSaveLabel(e.target.value)}
+            onChange={(e) => {
+              setSaveLabel(e.target.value);
+              setPendingDuplicate(null);
+              setSaveError(null);
+            }}
             placeholder="Template name (e.g. 4-year vesting)"
             className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm text-white placeholder-gray-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500"
           />
@@ -101,14 +166,49 @@ export default function StreamTemplatePicker({
             placeholder="Description (optional)"
             className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-1.5 text-sm text-white placeholder-gray-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500"
           />
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!saveLabel.trim()}
-            className="w-full bg-green-600 text-white text-sm py-1.5 rounded hover:bg-green-700 disabled:opacity-50 transition-colors"
-          >
-            Save Template
-          </button>
+          {pendingDuplicate ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-600/50 bg-amber-900/20 p-3 space-y-2"
+            >
+              <p className="text-xs text-amber-200">
+                A template named &quot;{pendingDuplicate.label}&quot; already exists. Replace it with the current settings?
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmReplace}
+                  className="flex-1 bg-amber-600 text-white text-sm py-1.5 rounded hover:bg-amber-700 transition-colors"
+                >
+                  Replace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingDuplicate(null);
+                    setSaveError(null);
+                  }}
+                  className="flex-1 border border-gray-600 text-gray-300 text-sm py-1.5 rounded hover:bg-gray-700 transition-colors"
+                >
+                  Keep existing
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!saveLabel.trim()}
+              className="w-full bg-green-600 text-white text-sm py-1.5 rounded hover:bg-green-700 disabled:opacity-50 transition-colors"
+            >
+              Save Template
+            </button>
+          )}
+          {saveError && (
+            <p role="alert" className="text-xs text-red-400">
+              {saveError}
+            </p>
+          )}
         </div>
       )}
 

@@ -73,6 +73,11 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
   const freighterCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    // A connected wallet (Freighter, Ledger, or server keypair) does not need
+    // the install detector to keep polling. Restart the poll after disconnect
+    // so the install prompt can still appear for a fresh session (#1054).
+    if (contextAddress) return;
+
     let cancelled = false;
 
     async function check() {
@@ -99,7 +104,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
         freighterCheckRef.current = null;
       }
     };
-  }, []);
+  }, [contextAddress]);
 
   useEffect(() => {
     if (!dropdownOpen) return;

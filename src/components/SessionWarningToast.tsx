@@ -1,12 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useWallet } from "@/src/context/WalletContext";
+import { useWallet, type ReconnectFailureReason } from "@/src/context/WalletContext";
+
+const RECONNECT_FAILURE_MESSAGES: Record<ReconnectFailureReason, string> = {
+  "no-stored-wallet": "No previous wallet was found. Connect manually to continue.",
+  "manual-reconnect-required": "Your Ledger wallet needs a manual reconnect.",
+  "stored-wallet-unavailable": "Your previous wallet is unavailable. Unlock or reinstall it, then reconnect.",
+  "stored-wallet-reconnect-failed": "We couldn't restore your previous wallet automatically. Please reconnect manually.",
+  "manual-connect-failed": "Automatic reconnect didn't find a saved wallet, and manual connect failed. Please try again.",
+};
 
 export function SessionWarningToast() {
-  const { showSessionWarning5Min, sessionExpired, clearSessionExpired, reconnect } = useWallet();
+  const { showSessionWarning5Min, sessionExpired, clearSessionExpired, reconnect, reconnectFailureReason } = useWallet();
   const [dismissed, setDismissed] = useState(false);
   const [expiredDismissed, setExpiredDismissed] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
 
   // Reset dismissed state when warning changes
   useEffect(() => {
@@ -53,14 +62,25 @@ export function SessionWarningToast() {
                 Your wallet session expired. We&apos;re reconnecting you automatically — you won&apos;t lose your place. If that doesn&apos;t work, use Reconnect Now.
               </p>
                <button
-                 onClick={() => {
-                   setExpiredDismissed(true);
-                   void reconnect();
+                 onClick={async () => {
+                   setReconnecting(true);
+                   try {
+                     const connected = await reconnect();
+                     if (connected) setExpiredDismissed(true);
+                   } finally {
+                     setReconnecting(false);
+                   }
                  }}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-700 hover:bg-red-600 text-red-50 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                 disabled={reconnecting}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-700 hover:bg-red-600 text-red-50 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:opacity-50"
               >
-                Reconnect Now
+                {reconnecting ? "Reconnecting…" : "Reconnect Now"}
               </button>
+              {reconnectFailureReason && (
+                <p role="alert" className="mt-2 text-xs text-red-300">
+                  {RECONNECT_FAILURE_MESSAGES[reconnectFailureReason]}
+                </p>
+              )}
             </div>
             <button
               onClick={() => {

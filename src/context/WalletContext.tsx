@@ -21,6 +21,22 @@ import {
 } from "@/src/lib/freighter";
 import { ServerKeypairAdapter } from "@/src/lib/wallets";
 
+/** Why automatic reconnect could not restore the previously stored wallet. */
+export type AutoReconnectFailureReason =
+  | "no-stored-wallet"
+  | "manual-reconnect-required"
+  | "stored-wallet-unavailable"
+  | "stored-wallet-reconnect-failed";
+
+/** Why the latest reconnect attempt failed, including the manual fallback. */
+export type ReconnectFailureReason =
+  | AutoReconnectFailureReason
+  | "manual-connect-failed";
+
+type AutoReconnectResult =
+  | { connected: true }
+  | { connected: false; reason: AutoReconnectFailureReason };
+
 interface WalletContextValue {
   address: string | null;
   publicKey: string | null;
@@ -78,6 +94,12 @@ interface WalletContextValue {
    */
   reconnect: () => Promise<boolean>;
   /**
+   * Why the latest reconnect attempt failed, or null when there is no
+   * reconnect failure to surface. Lets callers distinguish "no stored wallet"
+   * from "the stored wallet could not be restored automatically" (#1057).
+   */
+  reconnectFailureReason: ReconnectFailureReason | null;
+  /**
    * Classify an arbitrary wallet/signing error. If it looks like an expired
    * session, flags the session as expired and kicks off an auto-reconnect
    * attempt (so the user sees a re-auth prompt instead of a raw XDR error).
@@ -131,6 +153,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [showSessionWarning5Min, setShowSessionWarning5Min] = useState(false);
   const [showSessionWarning1Min, setShowSessionWarning1Min] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [reconnectFailureReason, setReconnectFailureReason] =
+    useState<ReconnectFailureReason | null>(null);
   /** The wallet type currently connected, used to scope session-validity checks. */
   const [connectedWalletType, setConnectedWalletType] = useState<string | null>(null);
   /** Mirror of connectedWalletType readable from the long-lived watcher callback. */
@@ -184,6 +208,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError(null);
     setNetworkMismatch(false);
     setSessionExpiresAt(null);
+    setReconnectFailureReason(null);
     setConnectedWalletType(null);
     connectedWalletTypeRef.current = null;
     setActiveStreamCount(0);
@@ -315,12 +340,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   /**
    * Re-establish the wallet session using the wallet type persisted in
    * localStorage. This runs without any route change, so the user keeps their
-   * current navigation context. Returns true when the session was restored.
+   * current navigation context. Returns whether the session was restored and
+   * exposes the failure reason through `reconnectFailureReason`.
    */
-  const attemptAutoReconnect = useCallback(async (): Promise<boolean> => {
-    if (typeof window === "undefined") return false;
+  const attemptAutoReconnect = useCallback(async (): Promise<AutoReconnectResult> => {
+    if (typeof window === "undefined") {
+      return { connected: false, reason: "no-stored-wallet" };
+    }
     const storedType = localStorage.getItem("sorostream_wallet_type");
-    if (!storedType) return false;
+    if (!storedType) {
+      return { connected: false, reason: "no-stored-wallet" };
+    }
 
     try {
       if (storedType === "freighter") {
@@ -329,30 +359,32 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           setAddress(publicKey);
           setConnectedWalletType("freighter");
           startSessionTracking();
-          return true;
+          return { connected: true };
         }
-        return false;
+        return { connected: false, reason: "stored-wallet-unavailable" };
       }
 
       if (storedType === "server-keypair") {
         const secret = localStorage.getItem("sorostream_wallet_secret") || "";
         const adapter = new ServerKeypairAdapter(secret);
         const available = await adapter.isAvailable();
-        if (!available) return false;
+        if (!available) {
+          return { connected: false, reason: "stored-wallet-unavailable" };
+        }
         const key = await adapter.getPublicKey();
         if (key) {
           setAddress(key);
           setConnectedWalletType("server-keypair");
           startSessionTracking();
-          return true;
+          return { connected: true };
         }
-        return false;
+        return { connected: false, reason: "stored-wallet-unavailable" };
       }
 
       // Ledger requires manual transport interaction — cannot auto-reconnect.
-      return false;
+      return { connected: false, reason: "manual-reconnect-required" };
     } catch {
-      return false;
+      return { connected: false, reason: "stored-wallet-reconnect-failed" };
     }
   }, [startSessionTracking]);
 
@@ -366,8 +398,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     (err: unknown): unknown => {
       if (isSessionExpiredError(err)) {
         setSessionExpired(true);
-        void attemptAutoReconnect().then((ok) => {
-          if (ok) setSessionExpired(false);
+        void attemptAutoReconnect().then((result) => {
+          if (result.connected) {
+            setSessionExpired(false);
+            setReconnectFailureReason(null);
+          } else {
+            setReconnectFailureReason(result.reason);
+          }
         });
       }
       return err;
@@ -378,6 +415,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connect = useCallback(async () => {
     setIsConnecting(true);
     setError(null);
+    setReconnectFailureReason(null);
 
     try {
       const connected = await freighterAdapter.isConnected();
@@ -435,6 +473,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connectWithAddress = useCallback(
     (externalAddress: string, walletType: string) => {
       setError(null);
+      setReconnectFailureReason(null);
       connectedWalletTypeRef.current = walletType;
       setConnectedWalletType(walletType);
       setAddress(externalAddress);
@@ -453,24 +492,36 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const clearSessionExpired = useCallback(() => {
     setSessionExpired(false);
+    setReconnectFailureReason(null);
   }, []);
 
   /** Public reconnect entry point used by the re-auth prompt. */
   const reconnect = useCallback(async (): Promise<boolean> => {
-    const ok = await attemptAutoReconnect();
-    if (ok) {
+    setReconnectFailureReason(null);
+    const autoResult = await attemptAutoReconnect();
+    if (autoResult.connected) {
       setSessionExpired(false);
       setError(null);
-    } else {
-      // Fall back to the standard connect flow (e.g. for Ledger / fresh start).
-      const key = await connect();
-      if (key) {
-        setSessionExpired(false);
-        setError(null);
-        return true;
-      }
+      setReconnectFailureReason(null);
+      return true;
     }
-    return ok;
+
+    // Fall back to the standard connect flow (e.g. for Ledger / fresh start),
+    // but preserve why the stored-wallet attempt failed for the caller.
+    const key = await connect();
+    if (key) {
+      setSessionExpired(false);
+      setError(null);
+      setReconnectFailureReason(null);
+      return true;
+    }
+
+    setReconnectFailureReason(
+      autoResult.reason === "no-stored-wallet"
+        ? "manual-connect-failed"
+        : autoResult.reason,
+    );
+    return false;
   }, [attemptAutoReconnect, connect]);
 
   /**
@@ -484,8 +535,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!sessionExpired) return;
     let active = true;
-    void attemptAutoReconnect().then((ok) => {
-      if (ok && active) setSessionExpired(false);
+    void attemptAutoReconnect().then((result) => {
+      if (result.connected && active) {
+        setSessionExpired(false);
+        setReconnectFailureReason(null);
+      } else if (!result.connected && active) {
+        setReconnectFailureReason(result.reason);
+      }
     });
     return () => {
       active = false;
@@ -592,6 +648,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       clearSessionExpired,
       reconnect,
+      reconnectFailureReason,
       handleWalletError,
       activeStreamCount,
       setActiveStreamCount,
@@ -618,6 +675,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       clearSessionExpired,
       reconnect,
+      reconnectFailureReason,
       handleWalletError,
       activeStreamCount,
       setActiveStreamCount,

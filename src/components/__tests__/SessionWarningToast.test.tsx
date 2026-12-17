@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionWarningToast } from "@/src/components/SessionWarningToast";
+import type { ReconnectFailureReason } from "@/src/context/WalletContext";
 
 const mockWallet = {
   showSessionWarning5Min: false,
   sessionExpired: false,
   clearSessionExpired: vi.fn(),
   reconnect: vi.fn(),
+  reconnectFailureReason: null as ReconnectFailureReason | null,
 };
 
 vi.mock("@/src/context/WalletContext", () => ({
@@ -19,6 +21,7 @@ describe("SessionWarningToast", () => {
     mockWallet.sessionExpired = false;
     mockWallet.clearSessionExpired.mockReset();
     mockWallet.reconnect.mockReset();
+    mockWallet.reconnectFailureReason = null;
   });
 
   it("still shows the session-expired toast after the 5-minute warning was dismissed (#885)", () => {
@@ -36,5 +39,16 @@ describe("SessionWarningToast", () => {
     rerender(<SessionWarningToast />);
 
     expect(screen.getByText("Wallet session expired")).toBeInTheDocument();
+  });
+
+  it("shows the specific reconnect failure reason when automatic reconnect cannot restore the wallet", () => {
+    mockWallet.sessionExpired = true;
+    mockWallet.reconnectFailureReason = "manual-reconnect-required";
+
+    render(<SessionWarningToast />);
+
+    expect(
+      screen.getByText("Your Ledger wallet needs a manual reconnect."),
+    ).toBeInTheDocument();
   });
 });

@@ -86,6 +86,16 @@ function AddressDisplay() {
   );
 }
 
+function ReconnectProbe() {
+  const { reconnect, reconnectFailureReason } = useWallet();
+  return (
+    <div>
+      <span data-testid="reconnect-reason">{reconnectFailureReason ?? 'none'}</span>
+      <button onClick={() => void reconnect()}>reconnect</button>
+    </div>
+  );
+}
+
 function renderWithProvider() {
   return render(
     <WalletProvider>
@@ -101,6 +111,7 @@ function renderWithProvider() {
 describe('WalletContext — account-change detection', () => {
   beforeEach(() => {
     lastWatcher = null;
+    window.localStorage.clear();
     vi.clearAllMocks();
   });
 
@@ -205,5 +216,77 @@ describe('WalletContext — account-change detection', () => {
       watcher.emit({ publicKey: 'GCCCCC_AFTER_DISCONNECT' });
     });
     expect(screen.getByTestId('address').textContent).toBe('GCCCCC_AFTER_DISCONNECT');
+  });
+
+  it('reports manual-connect-failed when no wallet type is stored and fallback connect fails', async () => {
+    const { getFreighterAdapter } = await import('@/src/lib/freighter');
+    (getFreighterAdapter as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      isConnected: vi.fn(() => Promise.resolve(false)),
+      getPublicKey: vi.fn(),
+      signTransaction: vi.fn(),
+    });
+
+    render(
+      <WalletProvider>
+        <ReconnectProbe />
+      </WalletProvider>
+    );
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'reconnect' }).click();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('reconnect-reason').textContent).toBe('manual-connect-failed')
+    );
+  });
+
+  it('reports stored-wallet-unavailable when the stored Freighter wallet cannot be restored', async () => {
+    const { getActiveAddress, getFreighterAdapter } = await import('@/src/lib/freighter');
+    (getActiveAddress as ReturnType<typeof vi.fn>).mockResolvedValueOnce('');
+    (getFreighterAdapter as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      isConnected: vi.fn(() => Promise.resolve(false)),
+      getPublicKey: vi.fn(),
+      signTransaction: vi.fn(),
+    });
+    window.localStorage.setItem('sorostream_wallet_type', 'freighter');
+
+    render(
+      <WalletProvider>
+        <ReconnectProbe />
+      </WalletProvider>
+    );
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'reconnect' }).click();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('reconnect-reason').textContent).toBe('stored-wallet-unavailable')
+    );
+  });
+
+  it('reports manual-reconnect-required for wallet types that cannot auto-reconnect', async () => {
+    const { getFreighterAdapter } = await import('@/src/lib/freighter');
+    (getFreighterAdapter as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      isConnected: vi.fn(() => Promise.resolve(false)),
+      getPublicKey: vi.fn(),
+      signTransaction: vi.fn(),
+    });
+    window.localStorage.setItem('sorostream_wallet_type', 'ledger');
+
+    render(
+      <WalletProvider>
+        <ReconnectProbe />
+      </WalletProvider>
+    );
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'reconnect' }).click();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('reconnect-reason').textContent).toBe('manual-reconnect-required')
+    );
   });
 });
