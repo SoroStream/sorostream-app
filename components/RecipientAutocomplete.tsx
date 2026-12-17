@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { getContacts, type AddressBookContact } from "@/src/lib/addressBook";
 import { resolveFederationName } from "@/src/lib/federation";
 
@@ -123,10 +123,23 @@ export default function RecipientAutocomplete({
     };
   }, [value, onChange]);
 
-  const filtered = contacts.filter(
-    (c) =>
-      c.name.toLowerCase().includes(value.toLowerCase()) ||
-      c.address.toLowerCase().includes(value.toLowerCase()),
+  const [contactFilter, setContactFilter] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setContactFilter(value), 150);
+    return () => clearTimeout(timer);
+  }, [value]);
+
+  const normalizedFilter = contactFilter.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      !normalizedFilter
+        ? contacts
+        : contacts.filter(
+            (contact) =>
+              contact.name.toLowerCase().includes(normalizedFilter) ||
+              contact.address.toLowerCase().includes(normalizedFilter),
+          ),
+    [contacts, normalizedFilter],
   );
   const showDropdown = open && filtered.length > 0;
   const selectedContact = contacts.find((c) => c.address === value);

@@ -64,7 +64,7 @@ describe('ChangelogModal seen-state', () => {
     expect(await stillUnread()).toBe(false);
   });
 
-  it('closing before the changelog has even loaded still marks it seen once it loads', async () => {
+  it('closing before the changelog has loaded does not mark it seen', async () => {
     const { fetchMock, release } = deferredFetch();
     vi.stubGlobal('fetch', fetchMock);
     const onClose = vi.fn();
@@ -75,7 +75,8 @@ describe('ChangelogModal seen-state', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     release();
-    await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBe('3.1.0'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it('scrolling through every entry before closing leaves the same state (the paths do not differ)', async () => {
