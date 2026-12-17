@@ -123,6 +123,19 @@ export default function RecipientAutocomplete({
     };
   }, [value, onChange]);
 
+  // Once a federation lookup finishes (resolved or failed), close the dropdown
+  // if the input is no longer focused so the status panel is visible (#1058).
+  useEffect(() => {
+    if (
+      federationResolution.status === "resolved" ||
+      federationResolution.status === "failed"
+    ) {
+      if (document.activeElement !== inputRef.current) {
+        setOpen(false);
+      }
+    }
+  }, [federationResolution.status]);
+
   const filtered = contacts.filter(
     (c) =>
       c.name.toLowerCase().includes(value.toLowerCase()) ||
@@ -217,7 +230,13 @@ export default function RecipientAutocomplete({
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => {
-            setTimeout(() => setOpen(false), 200);
+            // Don't close the dropdown while a federation lookup is still
+            // resolving — the user needs to see the eventual result (#1058).
+            setTimeout(() => {
+              if (federationResolution.status !== "resolving") {
+                setOpen(false);
+              }
+            }, 200);
             onBlur();
           }}
           onKeyDown={handleKeyDown}

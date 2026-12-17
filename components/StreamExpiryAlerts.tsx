@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { StreamData } from "@/src/lib/sorostream";
 
@@ -32,7 +32,14 @@ function saveDismissed(ids: Set<string>): void {
 export default function StreamExpiryAlerts({ streams, currentAddress }: StreamExpiryAlertsProps) {
   const [dismissed, setDismissed] = useState<Set<string>>(() => getDismissed());
 
-  const now = Date.now();
+  // Tick every 60 s so displayed countdowns refresh without waiting for a
+  // parent re-render (issue #1063).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
   const ONE_HOUR_MS = 60 * 60 * 1000;
   const TWENTY_FOUR_HOURS_MS = 24 * ONE_HOUR_MS;
 
@@ -72,7 +79,7 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
         return aEnd - bEnd; // most urgent first
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streams, currentAddress, dismissed]);
+  }, [streams, currentAddress, dismissed, now]);
 
   function dismiss(id: string) {
     setDismissed((prev) => {
