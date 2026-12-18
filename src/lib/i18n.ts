@@ -25,8 +25,14 @@ export function useTranslations<N extends Namespace>(namespace: N) {
   try {
     const settings = useSettings();
     if (settings) language = settings.language;
-  } catch {
-    // fallback to "en" when context is not available (e.g. in tests)
+  } catch (err) {
+    // Fallback to "en" only when SettingsProvider is absent (e.g. in tests)
+    if (
+      !(err instanceof Error) ||
+      err.message !== "useSettings must be used within SettingsProvider"
+    ) {
+      throw err;
+    }
   }
 
   return useMemo(() => {

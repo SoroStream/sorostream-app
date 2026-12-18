@@ -164,7 +164,10 @@ async function fetchContractVersion(rpcUrl: string): Promise<string> {
     if (!xdr) return "unknown";
     // Decode the XDR string value returned by get_version().
     return decodeScValString(xdr) ?? "unknown";
-  } catch {
+  } catch (err) {
+    if (process.env.NODE_ENV === "development") {
+      console.warn("[ContractVersion] Failed to fetch contract version:", err);
+    }
     return "unknown";
   }
 }

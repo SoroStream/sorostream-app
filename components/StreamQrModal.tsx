@@ -15,11 +15,14 @@ import QRCode from "qrcode";
  */
 export function buildRecipientQrUri(recipient: string, network: Network): string {
   if (!recipient.startsWith("G")) return recipient;
-  const params = new URLSearchParams({
-    destination: recipient,
-    network_passphrase: NETWORK_CONFIG[network].networkPassphrase,
-  });
-  return `web+stellar:pay?${params.toString().replace(/\+/g, "%20")}`;
+  const entries: [string, string][] = [
+    ["destination", recipient],
+    ["network_passphrase", NETWORK_CONFIG[network].networkPassphrase],
+  ];
+  const query = entries
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
+  return `web+stellar:pay?${query}`;
 }
 
 interface StreamQrModalProps {

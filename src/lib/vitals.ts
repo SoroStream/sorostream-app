@@ -42,6 +42,8 @@
 
 import type { Metric } from "web-vitals";
 
+const VITALS_TIMEOUT_MS = 5_000;
+
 /** POST a single metric to the configured endpoint via sendBeacon */
 function sendToEndpoint(metric: Metric): void {
   const endpoint = process.env.NEXT_PUBLIC_VITALS_ENDPOINT;
@@ -60,14 +62,21 @@ function sendToEndpoint(metric: Metric): void {
     navigator.sendBeacon(endpoint, new Blob([body], { type: "application/json" }));
   } else if (typeof fetch !== "undefined") {
     // Fallback for environments without sendBeacon
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), VITALS_TIMEOUT_MS);
     fetch(endpoint, {
       method: "POST",
       body,
       headers: { "Content-Type": "application/json" },
       keepalive: true,
-    }).catch(() => {
-      // Best-effort — don't let vitals reporting errors surface to users
-    });
+      signal: controller.signal,
+    })
+      .catch(() => {
+        // Best-effort — don't let vitals reporting errors surface to users
+      })
+      .finally(() => {
+        clearTimeout(timer);
+      });
   }
 }
 
