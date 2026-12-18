@@ -26,18 +26,39 @@ export const freighterAdapter: WalletAdapter = {
   disconnect() {},
 };
 
-// ── Lobstr (shares the Freighter-shaped mock API in this codebase) ────────
+interface LobstrProvider {
+  getPublicKey?: () => Promise<string>;
+  signTransaction?: (xdr: string) => Promise<string>;
+}
+
+function getLobstrProvider(): LobstrProvider | undefined {
+  if (typeof window === "undefined") return undefined;
+  const win = window as unknown as {
+    lobstrSignerExtension?: LobstrProvider;
+    lobstr?: LobstrProvider;
+  };
+  return win.lobstrSignerExtension ?? win.lobstr;
+}
+
+// ── Lobstr ────────────────────────────────────────────────────────────────
 export const lobstrAdapter: WalletAdapter = {
   type: "lobstr",
   async isAvailable() {
-    if (typeof window === "undefined") return false;
-    return !!(window as any).freighter;
+    return Boolean(getLobstrProvider());
   },
   async getPublicKey() {
-    return (window as any).freighter?.getPublicKey?.();
+    const provider = getLobstrProvider();
+    if (!provider?.getPublicKey) {
+      throw new Error("LOBSTR extension not found");
+    }
+    return provider.getPublicKey();
   },
   async signTransaction(xdr) {
-    return signWithFreighter(xdr);
+    const provider = getLobstrProvider();
+    if (!provider?.signTransaction) {
+      throw new Error("LOBSTR extension not found");
+    }
+    return provider.signTransaction(xdr);
   },
   disconnect() {},
 };
@@ -115,18 +136,27 @@ export class ServerKeypairAdapter implements WalletAdapter {
     this.secret = secret;
   }
 
+  private assertConnected(): string {
+    if (!this.secret) {
+      throw new Error("ServerKeypairAdapter: adapter disconnected");
+    }
+    return this.secret;
+  }
+
   async isAvailable() {
     return !!this.secret;
   }
 
   async getPublicKey() {
+    const secret = this.assertConnected();
     const { Keypair } = await import("@stellar/stellar-sdk");
-    return Keypair.fromSecret(this.secret).publicKey();
+    return Keypair.fromSecret(secret).publicKey();
   }
 
   async signTransaction(xdr: string) {
+    const secret = this.assertConnected();
     const { Keypair, Transaction, Networks } = await import("@stellar/stellar-sdk");
-    const kp = Keypair.fromSecret(this.secret);
+    const kp = Keypair.fromSecret(secret);
     const tx = new Transaction(xdr, stellarNetworkPassphrase(Networks));
     tx.sign(kp);
     return tx.toEnvelope().toXDR("base64");

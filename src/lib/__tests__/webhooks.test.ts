@@ -8,6 +8,7 @@ import {
   dispatchWebhook,
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_RETRY_BASE_DELAY_MS,
+  WEBHOOK_TIMEOUT_MS,
   type WebhookEvent,
 } from "../webhooks";
 
@@ -107,5 +108,30 @@ describe("dispatchWebhook", () => {
     await dispatchWebhook(event);
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aborts and retries a hung POST request after WEBHOOK_TIMEOUT_MS", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockImplementation(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("The operation was aborted", "AbortError"));
+          });
+        }),
+    );
+
+    const promise = dispatchWebhook(event);
+
+    for (let i = 1; i <= WEBHOOK_MAX_ATTEMPTS; i += 1) {
+      await vi.advanceTimersByTimeAsync(WEBHOOK_TIMEOUT_MS);
+      if (i < WEBHOOK_MAX_ATTEMPTS) {
+        await vi.advanceTimersByTimeAsync(WEBHOOK_RETRY_BASE_DELAY_MS * 2 ** (i - 1));
+      }
+    }
+
+    await expect(promise).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(WEBHOOK_MAX_ATTEMPTS);
+    expect(warn).toHaveBeenCalled();
   });
 });

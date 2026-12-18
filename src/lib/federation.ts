@@ -20,8 +20,12 @@
  *  - Any network/parse error occurs
  */
 
+import { fetchWithTimeout } from "./fetchWithTimeout";
+import { createSessionLookupCache } from "./sessionCache";
+
 const SESSION_PREFIX = "sorostream-fed-";
 const LOOKUP_TIMEOUT_MS = 3_000;
+const cache = createSessionLookupCache(SESSION_PREFIX);
 
 /** Per-request options threaded through every HTTP hop of a lookup. */
 export interface LookupOptions {
@@ -66,24 +70,12 @@ const PROBE_DOMAINS = [
 
 /** Fetch with a timeout and, optionally, the caller's abort signal. Throws
  * on timeout, cancellation or network error. */
-async function fetchWithTimeout(
+async function fetchLookup(
   url: string,
-  ms: number,
   options?: LookupOptions,
 ): Promise<Response> {
   throwIfAborted(options);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  // A cancellation from the component (issue #724) must abort the local
-  // fetch too, not just surface in a later check.
-  const onAbort = () => controller.abort();
-  options?.signal?.addEventListener("abort", onAbort, { once: true });
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-    options?.signal?.removeEventListener("abort", onAbort);
-  }
+  return fetchWithTimeout(url, LOOKUP_TIMEOUT_MS, { signal: options?.signal });
 }
 
 /** Retrieve the FEDERATION_SERVER URL from a domain's stellar.toml. */
@@ -92,9 +84,8 @@ async function getFederationServer(
   options?: LookupOptions,
 ): Promise<string | null> {
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetchLookup(
       `https://${domain}/.well-known/stellar.toml`,
-      LOOKUP_TIMEOUT_MS,
       options,
     );
     if (!res.ok) return null;
@@ -117,7 +108,7 @@ async function queryFederationServer(
 ): Promise<string | null> {
   try {
     const url = `${serverUrl}?q=${encodeURIComponent(address)}&type=id`;
-    const res = await fetchWithTimeout(url, LOOKUP_TIMEOUT_MS, options);
+    const res = await fetchLookup(url, options);
     if (!res.ok) return null;
     const json = await res.json();
     const name: unknown = json?.stellar_address;
@@ -125,25 +116,6 @@ async function queryFederationServer(
   } catch (err) {
     if (isLookupAborted(err)) throw err;
     return null;
-  }
-}
-
-/** Read cached result from sessionStorage. Returns `undefined` if not cached. */
-function readCache(address: string): string | null | undefined {
-  if (typeof sessionStorage === "undefined") return undefined;
-  const key = SESSION_PREFIX + address;
-  const raw = sessionStorage.getItem(key);
-  if (raw === null) return undefined; // not in cache
-  return raw === "" ? null : raw;    // "" encodes a null result
-}
-
-/** Write result to sessionStorage. */
-function writeCache(address: string, result: string | null): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.setItem(SESSION_PREFIX + address, result ?? "");
-  } catch {
-    // Ignore quota errors.
   }
 }
 
@@ -202,7 +174,7 @@ async function resolveFederationAddress(
   options: LookupOptions = {},
 ): Promise<string | null> {
   // Check session cache first
-  const cached = readCache(federationAddress);
+  const cached = cache.read(federationAddress);
   if (cached !== undefined) return cached;
 
   throwIfAborted(options);
@@ -216,19 +188,19 @@ async function resolveFederationAddress(
     const server = await getFederationServer(domain, options);
     throwIfAborted(options);
     if (!server) {
-      writeCache(federationAddress, null);
+      cache.write(federationAddress, null);
       return null;
     }
 
     // Query the federation server for the full federation address
     const result = await queryFederationAddressServer(server, federationAddress, options);
     throwIfAborted(options);
-    writeCache(federationAddress, result);
+    cache.write(federationAddress, result);
     return result;
   } catch (err) {
     // Cancellation must not write anything to sessionStorage (issue #724).
     if (isLookupAborted(err)) throw err;
-    writeCache(federationAddress, null);
+    cache.write(federationAddress, null);
     return null;
   }
 }
@@ -246,7 +218,7 @@ async function resolveFederationNameReverse(
   if (!address || !address.startsWith("G")) return null;
 
   // Check session cache first.
-  const cached = readCache(address);
+  const cached = cache.read(address);
   if (cached !== undefined) return cached;
 
   throwIfAborted(options);
@@ -272,7 +244,7 @@ async function resolveFederationNameReverse(
       )
       .map((r) => r.value)[0] ?? null;
 
-  writeCache(address, found);
+  cache.write(address, found);
   return found;
 }
 
@@ -284,7 +256,7 @@ async function queryFederationAddressServer(
 ): Promise<string | null> {
   try {
     const url = `${serverUrl}?q=${encodeURIComponent(federationAddress)}&type=name`;
-    const res = await fetchWithTimeout(url, LOOKUP_TIMEOUT_MS, options);
+    const res = await fetchLookup(url, options);
     if (!res.ok) return null;
     const json = await res.json();
     const address: unknown = json?.account_id;

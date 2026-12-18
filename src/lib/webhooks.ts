@@ -11,6 +11,7 @@
  * receiver that is briefly unreachable (e.g. restarting for a second) still
  * gets the event instead of losing it permanently.
  */
+import { fetchWithTimeout } from "./fetchWithTimeout";
 import { getWebhookConfig } from "./notificationPrefs";
 
 export type WebhookEventType =
@@ -36,6 +37,8 @@ export interface WebhookEvent {
 export const WEBHOOK_MAX_ATTEMPTS = 3;
 /** Delay before the first retry; doubled for each subsequent retry. */
 export const WEBHOOK_RETRY_BASE_DELAY_MS = 500;
+/** Timeout for each individual webhook POST request. */
+export const WEBHOOK_TIMEOUT_MS = 5_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,10 +58,10 @@ interface DeliveryResult {
   retryable: boolean;
 }
 
-/** One delivery attempt. Never throws; a network error counts as retryable. */
+/** One delivery attempt. Never throws; a network error or timeout counts as retryable. */
 async function postOnce(url: string, event: WebhookEvent): Promise<DeliveryResult> {
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, WEBHOOK_TIMEOUT_MS, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -70,7 +73,7 @@ async function postOnce(url: string, event: WebhookEvent): Promise<DeliveryResul
     });
     return { delivered: response.ok, retryable: isRetryableStatus(response.status) };
   } catch {
-    // Network-level failure (DNS, connection reset, receiver restarting).
+    // Network-level failure (DNS, connection reset, receiver restarting, timeout).
     return { delivered: false, retryable: true };
   }
 }
