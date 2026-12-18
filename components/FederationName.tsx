@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { invalidateFederationCache, resolveFederationName } from "@/src/lib/federation";
-import { resolveTomlDisplayName } from "@/src/lib/stellarToml";
+import { invalidateTomlDisplayName, resolveTomlDisplayName } from "@/src/lib/stellarToml";
 
 interface FederationNameProps {
   address: string;
@@ -37,7 +37,9 @@ export default function FederationName({
 
   const reverify = useCallback(() => {
     invalidateFederationCache(address);
+    invalidateTomlDisplayName(address);
     setFedName(null);
+    setTomlName(null);
     setLookupVersion((version) => version + 1);
   }, [address]);
 

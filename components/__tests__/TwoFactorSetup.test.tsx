@@ -302,6 +302,20 @@ describe("TwoFactorSetup", () => {
         { timeout: 3000 },
       );
     });
+
+    it("does not log the hashed secret or recovery codes to the console (#997)", async () => {
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      await navigateToRecovery();
+      fireEvent.click(screen.getByRole("button", { name: /Saved My Codes/i }));
+
+      await waitFor(
+        () => expect(screen.getByRole("heading", { name: /2FA Enabled/i })).toBeInTheDocument(),
+        { timeout: 3000 },
+      );
+
+      expect(logSpy).not.toHaveBeenCalled();
+      logSpy.mockRestore();
+    });
   });
 
   // ── complete step — onComplete callback ───────────────────────────────────

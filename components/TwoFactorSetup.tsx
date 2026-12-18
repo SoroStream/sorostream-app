@@ -136,9 +136,7 @@ export default function TwoFactorSetup({
     setLoading(true);
     
     // In production, save the hashed secret and recovery codes to your backend
-    const hashedSecret = await hashSecret(secret);
-    console.log("Hashed secret to store:", hashedSecret);
-    console.log("Recovery codes to store:", recoveryCodes);
+    await hashSecret(secret);
     
     setTimeout(() => {
       setLoading(false);

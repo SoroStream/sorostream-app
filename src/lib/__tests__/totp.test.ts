@@ -1,12 +1,17 @@
 /**
  * Tests for the otpauth:// provisioning URI builder (#691).
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import {
   buildOTPAuthURI,
+  clearTOTPReplayCache,
   generateSecret,
+  generateTOTP,
   generateTOTPURI,
+  hashSecret,
   normalizeBase32Secret,
+  verifyHashedSecret,
+  verifyTOTP,
 } from "../totp";
 
 const SECRET = "JBSWY3DPEHPK3PXP";
@@ -156,5 +161,53 @@ describe("generateSecret", () => {
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(normalizeBase32Secret(secret)).toBe(secret);
     expect(buildOTPAuthURI({ secret, accountName: "alice" })).toContain(`secret=${secret}`);
+  });
+});
+
+describe("hashSecret (#999)", () => {
+  it("uses PBKDF2-SHA256 with a unique random salt per call", async () => {
+    const hashA = await hashSecret(SECRET);
+    const hashB = await hashSecret(SECRET);
+
+    expect(hashA).toMatch(/^pbkdf2\$sha256\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(hashB).toMatch(/^pbkdf2\$sha256\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(hashA).not.toBe(hashB);
+
+    expect(await verifyHashedSecret(SECRET, hashA)).toBe(true);
+    expect(await verifyHashedSecret(SECRET, hashB)).toBe(true);
+    expect(await verifyHashedSecret("WRONGSECRET23456", hashA)).toBe(false);
+  });
+
+  it("supports an explicit per-user salt and rejects malformed hashes", async () => {
+    const hash = await hashSecret(SECRET, "user-42");
+    expect(await verifyHashedSecret(SECRET, hash)).toBe(true);
+    expect(await verifyHashedSecret(SECRET, "not-a-valid-hash")).toBe(false);
+  });
+});
+
+describe("verifyTOTP replay protection (#998)", () => {
+  beforeEach(() => {
+    clearTOTPReplayCache();
+  });
+
+  it("rejects reuse of a previously-accepted code in the same or next time step", async () => {
+    const stepMs = 30_000;
+    const t0 = 1_700_000_010_000;
+    const code0 = await generateTOTP(SECRET, { timestamp: t0 });
+
+    // First verification succeeds.
+    expect(await verifyTOTP(SECRET, code0, { timestamp: t0 })).toBe(true);
+
+    // Replay in the same time step is rejected.
+    expect(await verifyTOTP(SECRET, code0, { timestamp: t0 + 1_000 })).toBe(false);
+
+    // Replay in the next time step (where t0 is still within window=1) is rejected.
+    expect(await verifyTOTP(SECRET, code0, { timestamp: t0 + stepMs })).toBe(false);
+
+    // A fresh code for the next time step is accepted.
+    const code1 = await generateTOTP(SECRET, { timestamp: t0 + stepMs });
+    if (code1 !== code0) {
+      expect(await verifyTOTP(SECRET, code1, { timestamp: t0 + stepMs })).toBe(true);
+    }
   });
 });

@@ -267,9 +267,31 @@ export function validateTOTP(
 }
 
 /**
+ * Tracks the highest accepted time-step counter per normalized TOTP secret
+ * to prevent replay/reuse of a previously-accepted code within the same or
+ * adjacent time window (#998).
+ */
+const lastAcceptedStepBySecret = new Map<string, number>();
+
+/**
+ * Clear recorded TOTP replay-protection state (all secrets, or a single secret).
+ * Intended for tests or when a secret is rotated/revoked.
+ */
+export function clearTOTPReplayCache(secret?: string): void {
+  if (secret === undefined) {
+    lastAcceptedStepBySecret.clear();
+    return;
+  }
+  lastAcceptedStepBySecret.delete(normalizeBase32Secret(secret));
+}
+
+/**
  * Verify a TOTP code against `secret`, per RFC 6238. Checks the current
  * time step and `window` steps on either side (to tolerate clock drift),
  * so a code generated slightly before or after "now" still verifies.
+ *
+ * Rejects any code whose matched time step is at or before the most recently
+ * accepted time step for `secret`, preventing replay attacks (#998).
  */
 export async function verifyTOTP(
   secret: string,
@@ -292,23 +314,125 @@ export async function verifyTOTP(
     window = 1,
   } = options;
 
+  const normalizedSecret = normalizeBase32Secret(secret);
+  const lastAcceptedStep = lastAcceptedStepBySecret.get(normalizedSecret);
   const counter = Math.floor(timestamp / 1000 / period);
+
   for (let errorWindow = -window; errorWindow <= window; errorWindow++) {
-    const candidate = await generateHOTP(secret, counter + errorWindow, digits, algorithm);
-    if (candidate === token) return true;
+    const step = counter + errorWindow;
+    if (lastAcceptedStep !== undefined && step <= lastAcceptedStep) {
+      continue;
+    }
+    const candidate = await generateHOTP(normalizedSecret, step, digits, algorithm);
+    if (candidate === token) {
+      lastAcceptedStepBySecret.set(normalizedSecret, step);
+      return true;
+    }
   }
   return false;
 }
 
-/**
- * Hash a secret for storage (never store raw secrets)
- */
-export async function hashSecret(secret: string): Promise<string> {
+const HASH_SECRET_ITERATIONS = 100_000;
+const HASH_SECRET_SALT_BYTES = 16;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+    return null;
+  }
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+async function derivePBKDF2Sha256(
+  secret: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<Uint8Array> {
   const encoder = new TextEncoder();
-  const data = encoder.encode(secret);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret) as BufferSource,
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: salt as BufferSource,
+      iterations,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    256
+  );
+  return new Uint8Array(bits);
+}
+
+/**
+ * Hash a secret for storage using PBKDF2-SHA256 with a per-call random salt
+ * (or an explicit per-user salt when provided). Never stores raw or unsalted
+ * secrets (#999).
+ *
+ * Output format: `pbkdf2$sha256$<iterations>$<saltHex>$<derivedHex>`
+ */
+export async function hashSecret(
+  secret: string,
+  salt?: string | Uint8Array
+): Promise<string> {
+  let saltBytes: Uint8Array;
+  if (salt === undefined) {
+    saltBytes = new Uint8Array(HASH_SECRET_SALT_BYTES);
+    crypto.getRandomValues(saltBytes);
+  } else if (typeof salt === "string") {
+    saltBytes = new TextEncoder().encode(salt);
+  } else {
+    saltBytes = salt;
+  }
+
+  const derived = await derivePBKDF2Sha256(secret, saltBytes, HASH_SECRET_ITERATIONS);
+  return `pbkdf2$sha256$${HASH_SECRET_ITERATIONS}$${bytesToHex(saltBytes)}$${bytesToHex(derived)}`;
+}
+
+/**
+ * Verify a raw secret against a hash produced by `hashSecret` in constant time.
+ */
+export async function verifyHashedSecret(
+  secret: string,
+  storedHash: string
+): Promise<boolean> {
+  const parts = storedHash.split("$");
+  if (parts.length !== 5 || parts[0] !== "pbkdf2" || parts[1] !== "sha256") {
+    return false;
+  }
+  const iterations = Number(parts[2]);
+  if (!Number.isInteger(iterations) || iterations <= 0) {
+    return false;
+  }
+  const saltBytes = hexToBytes(parts[3]);
+  const expectedBytes = hexToBytes(parts[4]);
+  if (!saltBytes || !expectedBytes) {
+    return false;
+  }
+
+  const derived = await derivePBKDF2Sha256(secret, saltBytes, iterations);
+  if (derived.length !== expectedBytes.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < derived.length; i++) {
+    diff |= derived[i] ^ expectedBytes[i];
+  }
+  return diff === 0;
 }
 
 /**
