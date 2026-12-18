@@ -64,7 +64,7 @@ export function useKeyboardShortcuts(groups: ShortcutGroup[]) {
         for (const shortcut of group.shortcuts) {
           const ctrlOrMeta = e.ctrlKey || e.metaKey;
           if (
-            e.key === shortcut.key &&
+            e.key.toLowerCase() === shortcut.key.toLowerCase() &&
             !!shortcut.ctrl === ctrlOrMeta &&
             !!shortcut.alt === e.altKey &&
             !!shortcut.shift === e.shiftKey

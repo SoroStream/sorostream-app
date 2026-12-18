@@ -32,7 +32,6 @@ const PREFIX = /^sorostream[-_]/;
 export const KNOWN_VIOLATIONS = {
   "theme @ src/lib/theme.tsx": "legacy key: read once, migrated to sorostream_theme and removed",
   "theme @ src/app/layout.tsx": "legacy key: read by the pre-hydration theme script as a fallback",
-  "analytics_events @ src/lib/analytics.ts": "unprefixed write; should become sorostream-analytics-events",
 };
 
 function listSourceFiles() {

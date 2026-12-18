@@ -52,16 +52,21 @@ export function setTagsForStream(streamId: string, tags: string[]): void {
   save(map);
 }
 
-/** Add a single tag to a stream (no-op if already present). */
-export function addTagToStream(streamId: string, tag: string): void {
+/**
+ * Add a single tag to a stream.
+ * Returns `true` if the tag was added, or `false` if it was ignored
+ * (empty, exceeds `MAX_TAG_LENGTH`, already present, or at `MAX_TAGS_PER_STREAM`).
+ */
+export function addTagToStream(streamId: string, tag: string): boolean {
   const trimmed = tag.trim();
-  if (!trimmed || trimmed.length > MAX_TAG_LENGTH) return;
+  if (!trimmed || trimmed.length > MAX_TAG_LENGTH) return false;
   const map = load();
   const existing = map[streamId] ?? [];
-  if (existing.includes(trimmed)) return;
-  if (existing.length >= MAX_TAGS_PER_STREAM) return;
+  if (existing.includes(trimmed)) return false;
+  if (existing.length >= MAX_TAGS_PER_STREAM) return false;
   map[streamId] = [...existing, trimmed];
   save(map);
+  return true;
 }
 
 /** Remove a single tag from a stream. */

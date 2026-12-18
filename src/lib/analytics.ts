@@ -16,6 +16,8 @@ export type AnalyticsEvent =
   | { type: 'onboarding_skip'; step: number; stepId: string }
   | { type: 'onboarding_complete' };
 
+const STORAGE_KEY = 'sorostream-analytics-events';
+
 let isInitialized = false;
 
 /**
@@ -37,8 +39,7 @@ export function initAnalytics() {
  */
 export function trackEvent(event: AnalyticsEvent) {
   if (!isInitialized) {
-    console.warn('[Analytics] Not initialized. Call initAnalytics() first.');
-    return;
+    initAnalytics();
   }
 
   // In development, log events to console
@@ -51,11 +52,11 @@ export function trackEvent(event: AnalyticsEvent) {
   
   // For now, we'll store events in localStorage for demo purposes
   try {
-    const events = JSON.parse(localStorage.getItem('analytics_events') || '[]');
+    const events = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     events.push({ ...event, timestamp: Date.now() });
     // Keep only last 100 events
     if (events.length > 100) events.shift();
-    localStorage.setItem('analytics_events', JSON.stringify(events));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
   } catch (e) {
     // Ignore localStorage errors
   }
@@ -66,7 +67,7 @@ export function trackEvent(event: AnalyticsEvent) {
  */
 export function getAnalyticsEvents(): AnalyticsEvent[] {
   try {
-    return JSON.parse(localStorage.getItem('analytics_events') || '[]');
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
   } catch (e) {
     return [];
   }
@@ -76,5 +77,9 @@ export function getAnalyticsEvents(): AnalyticsEvent[] {
  * Clear stored analytics events
  */
 export function clearAnalyticsEvents() {
-  localStorage.removeItem('analytics_events');
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {
+    // Ignore localStorage errors
+  }
 }

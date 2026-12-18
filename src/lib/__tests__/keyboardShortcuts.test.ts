@@ -152,6 +152,20 @@ describe("#454 — useKeyboardShortcuts", () => {
     fireKey("?", { shift: false });
     expect(action).not.toHaveBeenCalled();
   });
+
+  it("fires lowercase shortcut when Caps Lock is on (e.key is uppercase without shift)", () => {
+    const action = vi.fn();
+    const groups: ShortcutGroup[] = [
+      {
+        title: "Test",
+        shortcuts: [{ key: "d", description: "Go to Dashboard", action }],
+      },
+    ];
+
+    renderHook(() => useKeyboardShortcuts(groups));
+    fireKey("D", { shift: false });
+    expect(action).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("#696 — ignoreWhenEditing and contentEditable regions", () => {

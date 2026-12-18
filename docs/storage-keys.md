@@ -46,7 +46,7 @@ address, …).
 | `sorostream-onboarding-complete` | `components/OnboardingWizard.tsx` | Onboarding finished |
 | `sorostream-changelog-seen` | `components/ChangelogModal.tsx` | Last changelog version seen |
 | `sorostream_visit_count` | `src/components/InstallPrompt.tsx` | Visit count for the install prompt |
-| `analytics_events` | `src/lib/analytics.ts` | Queued analytics events (**unprefixed**, see findings) |
+| `sorostream-analytics-events` | `src/lib/analytics.ts` | Queued analytics events |
 
 ## sessionStorage
 
@@ -87,9 +87,7 @@ Issues found while compiling the list. None are fixed here.
    nothing clears or scans by prefix. `errorPersist.ts` already scans
    `sorostream_stream_error_`, so a future key starting with that would be
    trimmed as if it were an error entry.
-4. **Unprefixed keys.** `analytics_events` is written without a prefix and
-   could collide with any script on the origin. `theme` is a legacy key
-   that is only read and removed.
+4. **Unprefixed keys.** `theme` is a legacy key that is only read and removed.
 5. **Unbounded per-entity keys.** `sorostream_notified_*`,
    `sorostream_notified_claimable_*` and `sorostream_milestones_push_*` add
    one localStorage key per stream and threshold, and nothing removes

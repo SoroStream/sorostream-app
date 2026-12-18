@@ -38,8 +38,12 @@ export default function StreamTagEditor({ streamId }: StreamTagEditorProps) {
       setError(`A stream can have at most ${MAX_TAGS_PER_STREAM} tags.`);
       return;
     }
-    addTagToStream(streamId, tag);
+    const added = addTagToStream(streamId, tag);
     setTags(getTagsForStream(streamId));
+    if (!added) {
+      setError(`A stream can have at most ${MAX_TAGS_PER_STREAM} tags.`);
+      return;
+    }
     setInput("");
     setError("");
   }
