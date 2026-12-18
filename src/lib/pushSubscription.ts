@@ -102,6 +102,15 @@ export async function subscribeToPush(): Promise<PushSubscription> {
   if (!isWebPushSupported()) {
     throw new Error("Web Push is not supported in this browser.");
   }
+  const vapidKey = (
+    VAPID_PUBLIC_KEY ||
+    (typeof process !== "undefined" ? (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "") : "")
+  ).trim();
+  if (!vapidKey) {
+    throw new Error(
+      "Web Push is not configured: NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing.",
+    );
+  }
   if (Notification.permission === "denied") {
     throw new Error(
       "Notification permission was denied. Enable it in your browser settings.",
@@ -124,9 +133,7 @@ export async function subscribeToPush(): Promise<PushSubscription> {
 
   const subscribeOptions: PushSubscriptionOptionsInit = {
     userVisibleOnly: true,
-    ...(VAPID_PUBLIC_KEY
-      ? { applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource }
-      : {}),
+    applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
   };
 
   const subscription = await registration.pushManager.subscribe(subscribeOptions);

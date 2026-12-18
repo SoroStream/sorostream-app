@@ -113,8 +113,20 @@ const COMMON_TIMEZONES = [
   "Pacific/Auckland",
 ] as const;
 
-/** All IANA timezone names the runtime supports (plus a curated fallback). */
-export function listTimezones(): string[] {
+let warnedFallbackTimezones = false;
+
+export interface TimezoneListResult {
+  timezones: string[];
+  /** True when `Intl.supportedValuesOf("timeZone")` was unavailable and the curated fallback list was used. */
+  isFallback: boolean;
+}
+
+/**
+ * Return all IANA timezone names the runtime supports, along with whether the
+ * curated fallback list was used (`isFallback: true` when `Intl.supportedValuesOf`
+ * is unavailable or returns empty).
+ */
+export function listTimezonesWithStatus(): TimezoneListResult {
   const supported =
     typeof Intl !== "undefined" &&
     "supportedValuesOf" in Intl &&
@@ -126,12 +138,32 @@ export function listTimezones(): string[] {
       }
     })();
 
-  if (supported && supported.length > 0) return [...supported];
+  if (supported && supported.length > 0) {
+    return { timezones: [...supported], isFallback: false };
+  }
+
+  if (!warnedFallbackTimezones) {
+    warnedFallbackTimezones = true;
+    console.warn(
+      "[timezone] Intl.supportedValuesOf('timeZone') is unavailable; falling back to a limited subset of common IANA timezones.",
+    );
+  }
 
   const zones = new Set<string>(COMMON_TIMEZONES);
   const userTz = getUserTimezone();
   if (userTz) zones.add(userTz);
-  return Array.from(zones).sort();
+  return { timezones: Array.from(zones).sort(), isFallback: true };
+}
+
+/**
+ * All IANA timezone names the runtime supports (or a curated ~25-zone fallback
+ * when `Intl.supportedValuesOf` is unavailable).
+ *
+ * Prefer `listTimezonesWithStatus()` when UI needs to indicate to the user that
+ * only a limited fallback subset is being shown.
+ */
+export function listTimezones(): string[] {
+  return listTimezonesWithStatus().timezones;
 }
 
 /**
@@ -173,7 +205,22 @@ export function getTimezoneOffsetMs(date: Date, timeZone: string): number {
  * Interpret a wall-clock time ("YYYY-MM-DDTHH:mm[:ss]") in the given IANA
  * timezone and return the corresponding absolute UTC instant.
  *
- * Uses a two-pass offset resolution so DST boundaries are handled correctly.
+ * Uses a two-pass offset resolution so DST boundaries are handled consistently.
+ *
+ * DST ambiguity ("fall back") behavior:
+ * When a wall-clock time occurs twice during a DST fall-back transition, there
+ * are two valid UTC instants. Because the first pass probes the offset at the
+ * naive UTC timestamp (`naiveMs`), which instant is returned depends on the
+ * sign of the zone's UTC offset:
+ * - Negative UTC offsets (e.g. `America/*`): `naiveMs` precedes the UTC
+ *   transition, so the **earlier** (DST) instant is returned.
+ * - Zero or positive UTC offsets (e.g. `Europe/*`, `Asia/*`, `Australia/*`):
+ *   `naiveMs` is at or after the UTC transition, so the **later**
+ *   (standard-time) instant is returned.
+ *
+ * Non-existent wall-clock times during a DST "spring forward" gap resolve
+ * forward into the post-transition offset.
+ *
  * Returns null when the input is not a valid datetime-local string or the
  * timezone is unknown.
  */

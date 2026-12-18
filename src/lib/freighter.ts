@@ -85,7 +85,7 @@ export function isSessionExpiredError(err: unknown): boolean {
       : err instanceof Error
         ? err.message
         : "";
-  return /session expired|wallet session has expired|expired session|failed to parse xdr|parse xdr|not connected to freighter|request timed out|timeout/i.test(
+  return /session expired|wallet session has expired|expired session|not connected to freighter|request timed out|timeout/i.test(
     message,
   );
 }

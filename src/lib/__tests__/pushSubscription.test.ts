@@ -30,6 +30,7 @@ interface PushApisOptions {
 const originalNotification = globalThis.Notification;
 const originalPushManager = (window as unknown as { PushManager?: unknown }).PushManager;
 const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+const originalVapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
 function fakeSubscription(endpoint = "https://push.example.com/abc") {
   return {
@@ -104,6 +105,11 @@ afterEach(() => {
     Object.defineProperty(navigator, "serviceWorker", originalServiceWorker);
   } else {
     Reflect.deleteProperty(navigator, "serviceWorker");
+  }
+  if (originalVapidKey === undefined) {
+    delete process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  } else {
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = originalVapidKey;
   }
   localStorage.clear();
   vi.restoreAllMocks();
@@ -198,7 +204,17 @@ describe("getPushSetupStatus", () => {
 });
 
 describe("device record lifecycle", () => {
+  it("throws a clear error when VAPID_PUBLIC_KEY is empty", async () => {
+    delete process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    const reg = registrationWith(fakeSubscription());
+    installPushApis({ registration: reg });
+
+    await expect(subscribeToPush()).rejects.toThrow(/NEXT_PUBLIC_VAPID_PUBLIC_KEY/i);
+    expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
   it("records this device's subscription when subscribing", async () => {
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "AQAB";
     const subscription = fakeSubscription("https://push.example.com/new");
     installPushApis({ registration: registrationWith(subscription) });
 

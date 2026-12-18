@@ -10,14 +10,15 @@ describe("session expiry error helpers", () => {
     expect(isSessionExpiredError(new SessionExpiredWalletError())).toBe(true);
   });
 
-  it("detects XDR / session signatures in raw error messages", () => {
-    expect(isSessionExpiredError(new Error("failed to parse XDR envelope"))).toBe(true);
+  it("detects session expiry signatures in raw error messages", () => {
     expect(isSessionExpiredError(new Error("wallet session has expired"))).toBe(true);
     expect(isSessionExpiredError(new Error("not connected to freighter"))).toBe(true);
     expect(isSessionExpiredError("request timed out")).toBe(true);
   });
 
-  it("does not flag unrelated errors as session expiry", () => {
+  it("does not flag unrelated or malformed-XDR errors as session expiry", () => {
+    expect(isSessionExpiredError(new Error("failed to parse XDR envelope"))).toBe(false);
+    expect(isSessionExpiredError(new Error("unable to parse XDR"))).toBe(false);
     expect(isSessionExpiredError(new Error("network mismatch"))).toBe(false);
     expect(isSessionExpiredError(new Error("insufficient balance"))).toBe(false);
     expect(isSessionExpiredError(null)).toBe(false);
