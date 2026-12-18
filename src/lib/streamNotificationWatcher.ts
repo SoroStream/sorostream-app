@@ -27,6 +27,42 @@ import {
 } from "./sorostream";
 
 const HOUR_MS = 60 * 60 * 1000;
+const NOTIFIED_EXPIRY_PREFIX = "sorostream_notified_";
+const NOTIFIED_CLAIMABLE_PREFIX = "sorostream_notified_claimable_";
+
+function removeLocalStorageKeys(predicate: (key: string) => boolean): void {
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && predicate(key)) {
+      keysToRemove.push(key);
+    }
+  }
+  for (const key of keysToRemove) {
+    localStorage.removeItem(key);
+  }
+}
+
+/** Remove all expiry notification dedupe keys for a specific stream. */
+function cleanupStreamExpiryKeys(streamId: string): void {
+  const prefix = `${NOTIFIED_EXPIRY_PREFIX}${streamId}_`;
+  removeLocalStorageKeys(
+    (key) => key.startsWith(prefix) && !key.startsWith(NOTIFIED_CLAIMABLE_PREFIX),
+  );
+}
+
+/** Remove orphaned expiry notification dedupe keys whose endTime has already passed. */
+function cleanupExpiredExpiryKeys(now: number): void {
+  removeLocalStorageKeys((key) => {
+    if (!key.startsWith(NOTIFIED_EXPIRY_PREFIX) || key.startsWith(NOTIFIED_CLAIMABLE_PREFIX)) {
+      return false;
+    }
+    const lastUnderscore = key.lastIndexOf("_");
+    if (lastUnderscore === -1) return false;
+    const endMs = new Date(key.slice(lastUnderscore + 1)).getTime();
+    return !isNaN(endMs) && endMs <= now;
+  });
+}
 
 /**
  * Format a lead time in hours as human-readable text: `24` → "24 hours",
@@ -93,8 +129,13 @@ export async function checkStreamNotifications(providedStreams?: StreamData[]): 
   const streams = providedStreams ?? getStreamsForWallet(null);
   const now = Date.now();
 
+  cleanupExpiredExpiryKeys(now);
+
   for (const stream of streams) {
-    if (stream.status === "Cancelled" || stream.status === "Ended") continue;
+    if (stream.status === "Cancelled" || stream.status === "Ended") {
+      cleanupStreamExpiryKeys(stream.id);
+      continue;
+    }
 
     const streamPref = getStreamNotificationPref(stream.id);
     if (!streamPref.enabled) continue;
@@ -102,21 +143,25 @@ export async function checkStreamNotifications(providedStreams?: StreamData[]): 
     // 1. Expiry alerts at each configured lead time (#689)
     const endMs = new Date(stream.endTime).getTime();
     if (!isNaN(endMs)) {
-      const hoursRemaining = (endMs - now) / HOUR_MS;
-      const thresholds = resolveExpiryThresholdHours(prefs, streamPref);
-      const dueHours = selectDueExpiryThreshold(thresholds, hoursRemaining);
+      if (endMs <= now) {
+        cleanupStreamExpiryKeys(stream.id);
+      } else {
+        const hoursRemaining = (endMs - now) / HOUR_MS;
+        const thresholds = resolveExpiryThresholdHours(prefs, streamPref);
+        const dueHours = selectDueExpiryThreshold(thresholds, hoursRemaining);
 
-      if (dueHours !== undefined) {
-        const thresholdKey = expiryThresholdKey(dueHours);
-        const notifiedKey = `sorostream_notified_${stream.id}_${thresholdKey}_${stream.endTime}`;
-        if (!localStorage.getItem(notifiedKey)) {
-          localStorage.setItem(notifiedKey, "true");
-          void dispatchPushNotification({
-            title: `Stream #${stream.id} Expiring Soon`,
-            body: `Stream #${stream.id} (${stream.token}) is scheduled to expire in ${formatExpiryLeadTime(dueHours)}.`,
-            tag: `stream-expiry-${thresholdKey}-${stream.id}`,
-            url: `/stream/${stream.id}`,
-          });
+        if (dueHours !== undefined) {
+          const thresholdKey = expiryThresholdKey(dueHours);
+          const notifiedKey = `${NOTIFIED_EXPIRY_PREFIX}${stream.id}_${thresholdKey}_${stream.endTime}`;
+          if (!localStorage.getItem(notifiedKey)) {
+            localStorage.setItem(notifiedKey, "true");
+            void dispatchPushNotification({
+              title: `Stream #${stream.id} Expiring Soon`,
+              body: `Stream #${stream.id} (${stream.token}) is scheduled to expire in ${formatExpiryLeadTime(dueHours)}.`,
+              tag: `stream-expiry-${thresholdKey}-${stream.id}`,
+              url: `/stream/${stream.id}`,
+            });
+          }
         }
       }
     }

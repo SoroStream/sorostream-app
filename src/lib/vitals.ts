@@ -83,20 +83,30 @@ function handleMetric(metric: Metric): void {
   sendToEndpoint(metric);
 }
 
+let registrationPromise: Promise<void> | null = null;
+
 /**
  * Register all web-vitals collectors.
- * Call once from a client component — dynamic import keeps this out of the
- * server bundle entirely.
+ * Idempotent: subsequent or concurrent calls return the existing registration
+ * promise without double-registering collectors.
  */
-export async function registerVitals(): Promise<void> {
-  const { onCLS, onFCP, onFID, onINP, onLCP, onTTFB } = await import(
-    "web-vitals"
-  );
+export function registerVitals(): Promise<void> {
+  if (registrationPromise) return registrationPromise;
 
-  onCLS(handleMetric);
-  onFCP(handleMetric);
-  onFID(handleMetric);
-  onINP(handleMetric);
-  onLCP(handleMetric);
-  onTTFB(handleMetric);
+  registrationPromise = import("web-vitals")
+    .then(({ onCLS, onFCP, onFID, onINP, onLCP, onTTFB }) => {
+      onCLS(handleMetric);
+      onFCP(handleMetric);
+      onFID(handleMetric);
+      onINP(handleMetric);
+      onLCP(handleMetric);
+      onTTFB(handleMetric);
+    })
+    .catch((err) => {
+      // Allow retry if the dynamic import failed.
+      registrationPromise = null;
+      throw err;
+    });
+
+  return registrationPromise;
 }

@@ -7,7 +7,7 @@
  * The message updates every second as the countdown progresses.
  * On successful retry the toast is dismissed and a brief success notice shown.
  */
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { rpcFetch, type RpcClientOptions } from "./rpcClient";
 import { useToast } from "./toast";
 
@@ -24,10 +24,21 @@ let activeToastId: number | null = null;
  */
 export function useRpcFetch() {
   const { upsertPersistentToast, removeToast, addToast } = useToast();
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    return () => {
+      controller.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   const fetch = useCallback(
     <T>(fn: () => Promise<T>): Promise<T> => {
       const caller = Symbol("rpc-caller");
+      const signal = abortControllerRef.current?.signal;
       const update = () => {
         if (countdowns.size === 0) {
           if (activeToastId !== null) removeToast(activeToastId);
@@ -45,7 +56,9 @@ export function useRpcFetch() {
         if (countdowns.delete(caller)) update();
       };
       const opts: RpcClientOptions = {
+        signal,
         onRateLimit(secondsLeft) {
+          if (signal?.aborted) return;
           countdowns.set(caller, secondsLeft);
           update();
         },

@@ -31,23 +31,42 @@ function isRateLimitError(err: unknown): boolean {
   return /429|rate.?limit/i.test(msg);
 }
 
+/** Build a standard AbortError, preserving any Error reason on the signal. */
+function createAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason instanceof Error) return signal.reason;
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
 /** Pause for `ms` milliseconds while firing countdown callbacks each second. */
 function wait(
   ms: number,
   onTick: (secondsLeft: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  return new Promise((resolve) => {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError(signal));
+  }
+
+  return new Promise((resolve, reject) => {
     let remaining = Math.ceil(ms / 1000);
     onTick(remaining);
+
+    const onAbort = () => {
+      clearInterval(ticker);
+      reject(createAbortError(signal));
+    };
 
     const ticker = setInterval(() => {
       remaining -= 1;
       onTick(remaining);
       if (remaining <= 0) {
         clearInterval(ticker);
+        signal?.removeEventListener("abort", onAbort);
         resolve();
       }
     }, 1_000);
+
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -60,6 +79,8 @@ export interface RpcClientOptions {
   onRateLimit?: (secondsLeft: number, attempt: number) => void;
   /** Called once the retry succeeds after a rate-limit delay. */
   onRetrySuccess?: () => void;
+  /** Optional AbortSignal to cancel pending backoff waits and retries. */
+  signal?: AbortSignal;
 }
 
 /** Snapshot of the current rate-limit state, broadcast to subscribers. */
@@ -108,9 +129,13 @@ export async function rpcFetch<T>(
   fn: () => Promise<T>,
   opts: RpcClientOptions = {},
 ): Promise<T> {
-  const { onRateLimit, onRetrySuccess } = opts;
+  const { onRateLimit, onRetrySuccess, signal } = opts;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+
     try {
       const result = await fn();
       if (attempt > 0) {
@@ -120,15 +145,28 @@ export async function rpcFetch<T>(
       }
       return result;
     } catch (err) {
+      if (signal?.aborted) {
+        throw createAbortError(signal);
+      }
+
       const isLast = attempt === MAX_RETRIES;
 
       if (isRateLimitError(err) && !isLast) {
         const delay = backoffMs(attempt);
         emitRateLimit({ active: true, secondsLeft: Math.ceil(delay / 1000), attempt });
-        await wait(delay, (secondsLeft) => {
-          onRateLimit?.(secondsLeft, attempt);
-          emitRateLimit({ active: true, secondsLeft, attempt });
-        });
+        try {
+          await wait(
+            delay,
+            (secondsLeft) => {
+              onRateLimit?.(secondsLeft, attempt);
+              emitRateLimit({ active: true, secondsLeft, attempt });
+            },
+            signal,
+          );
+        } catch (waitErr) {
+          emitRateLimit({ active: false, secondsLeft: 0, attempt });
+          throw waitErr;
+        }
         // Continue to next attempt
       } else {
         throw err;

@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { xdr as stellarXdr } from "@stellar/stellar-sdk";
 import { useNetwork } from "@/src/lib/network";
 
 interface ContractVersionContextType {
@@ -209,15 +210,13 @@ function buildGetVersionXdr(contractId: string): string {
  * Decode a Soroban ScVal XDR string result into a plain JS string.
  * Returns null if the XDR cannot be decoded or is not a string type.
  */
-function decodeScValString(xdr: string): string | null {
+function decodeScValString(xdrBase64: string): string | null {
+  if (!xdrBase64) return null;
   try {
-    // Real implementation:
-    //   import { xdr } from "@stellar/stellar-sdk";
-    //   const scVal = xdr.ScVal.fromXDR(xdrBase64, "base64");
-    //   if (scVal.switch().name === "scvString") {
-    //     return scVal.str().toString();
-    //   }
-    void xdr;
+    const scVal = stellarXdr.ScVal.fromXDR(xdrBase64, "base64");
+    if (scVal.switch().name === "scvString") {
+      return scVal.str().toString();
+    }
     return null;
   } catch {
     return null;
