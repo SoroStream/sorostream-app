@@ -50,9 +50,12 @@ export function useContractVersion(): ContractVersionContextType {
  * - Calls the Soroban RPC simulateTransaction endpoint to invoke get_version().
  * - Falls back to "unknown" on any network/parse error.
  * - Re-fetches automatically when the network or rpcUrl changes.
+ * - Automatically retries periodically while the version is "unknown".
  * - Exposes `refresh()` so other code can force a re-check deterministically.
  *   Concurrent `refresh()` calls share one in-flight request.
  */
+const UNKNOWN_RETRY_INTERVAL_MS = 30_000;
+
 export function ContractVersionProvider({
   children,
 }: {
@@ -101,6 +104,19 @@ export function ContractVersionProvider({
       inFlightRef.current = null;
     };
   }, [network, runCheck]);
+
+  // Periodically retry when a transient failure resolved to "unknown".
+  useEffect(() => {
+    if (version !== "unknown") return;
+
+    const timer = setInterval(() => {
+      if (!inFlightRef.current) {
+        void runCheck(false);
+      }
+    }, UNKNOWN_RETRY_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [version, runCheck]);
 
   const refresh = useCallback(
     () => inFlightRef.current ?? runCheck(false),

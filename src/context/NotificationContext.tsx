@@ -189,8 +189,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       const sections = new Set([...Object.keys(prev), ...Object.keys(load().counts)]);
       const next: Counts = {};
       for (const section of sections) next[section] = 0;
-      // Writing to localStorage fires a "storage" event in every other tab,
-      // which the cross-tab sync effect above adopts.
+      // Asymmetric update paths (per the Web Storage spec, `localStorage.setItem`
+      // never fires a "storage" event in the writing tab itself):
+      //   1. Other tabs: `persist(...)` triggers the `onStorage` listener above.
+      //   2. This tab: updated directly by returning `next` from `setCounts`.
       persist({ counts: next, lastSeenId: lastSeenIdRef.current });
       return next;
     });

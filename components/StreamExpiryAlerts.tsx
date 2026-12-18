@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { StreamData } from "@/src/lib/sorostream";
 
@@ -31,6 +31,34 @@ function saveDismissed(ids: Set<string>): void {
 
 export default function StreamExpiryAlerts({ streams, currentAddress }: StreamExpiryAlertsProps) {
   const [dismissed, setDismissed] = useState<Set<string>>(() => getDismissed());
+
+  // Prune dismissed IDs whose underlying stream has ended, been claimed,
+  // cancelled, or is no longer present so DISMISS_KEY doesn't grow unboundedly.
+  useEffect(() => {
+    if (streams.length === 0) return;
+
+    const nowMs = Date.now();
+    const activeIds = new Set(
+      streams
+        .filter((s) => s.status === "Active" && new Date(s.endTime).getTime() > nowMs)
+        .map((s) => s.id),
+    );
+
+    setDismissed((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (activeIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      saveDismissed(next);
+      return next;
+    });
+  }, [streams]);
 
   const now = Date.now();
   const ONE_HOUR_MS = 60 * 60 * 1000;

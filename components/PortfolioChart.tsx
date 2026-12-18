@@ -13,6 +13,7 @@ import {
   ReferenceDot,
 } from "recharts";
 import { useWallet } from "@/src/context/WalletContext";
+import { NETWORK_CONFIG, useNetwork } from "@/src/lib/network";
 import {
   getSnapshots,
   saveSnapshot,
@@ -84,6 +85,7 @@ const ASSET_COLORS: Record<string, string> = {
 
 export default function PortfolioChart() {
   const { address, balanceRefreshTrigger } = useWallet();
+  const { network } = useNetwork();
   const [range, setRange] = useState<TimeRange>("30D");
   const [snapshots, setSnapshots] = useState<BalanceSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,13 +125,7 @@ export default function PortfolioChart() {
       if (!save) return;
 
       try {
-        const network = process.env.NEXT_PUBLIC_STELLAR_NETWORK || "testnet";
-        const horizonUrl =
-          network === "public" || network === "mainnet"
-            ? "https://horizon.stellar.org"
-            : network === "futurenet"
-              ? "https://horizon-futurenet.stellar.org"
-              : "https://horizon-testnet.stellar.org";
+        const horizonUrl = NETWORK_CONFIG[network].horizonUrl;
 
         const response = await fetch(
           `${horizonUrl}/accounts/${walletAddress}`
@@ -173,7 +169,7 @@ export default function PortfolioChart() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [address, loadSnapshots]);
+  }, [address, loadSnapshots, network]);
 
   const filteredPoints = useMemo(() => {
     const rangeMs = RANGE_MS[range];

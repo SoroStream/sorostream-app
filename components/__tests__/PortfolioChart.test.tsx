@@ -45,6 +45,28 @@ vi.mock("@/src/context/WalletContext", () => ({
   }),
 }));
 
+vi.mock("@/src/lib/network", () => ({
+  NETWORK_CONFIG: {
+    testnet: {
+      rpcUrl: "https://soroban-testnet.stellar.org",
+      horizonUrl: "https://horizon-testnet.stellar.org",
+      label: "Testnet",
+      networkPassphrase: "Test SDF Network ; September 2015",
+    },
+    mainnet: {
+      rpcUrl: "https://soroban-mainnet.stellar.org",
+      horizonUrl: "https://horizon.stellar.org",
+      label: "Mainnet",
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    },
+  },
+  useNetwork: () => ({
+    network: "testnet",
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    setNetwork: vi.fn(),
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // Mock balanceCache — controlled via `vi.mock` factory so each test can
 // configure whether `getSnapshots` resolves or rejects.
