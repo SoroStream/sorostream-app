@@ -73,6 +73,15 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
   const freighterCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    // Stop polling once a wallet is connected (e.g. via Ledger or server keypair).
+    if (contextAddress) {
+      if (freighterCheckRef.current !== null) {
+        clearInterval(freighterCheckRef.current);
+        freighterCheckRef.current = null;
+      }
+      return;
+    }
+
     let cancelled = false;
 
     async function check() {
@@ -99,7 +108,7 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
         freighterCheckRef.current = null;
       }
     };
-  }, []);
+  }, [contextAddress]);
 
   useEffect(() => {
     if (!dropdownOpen) return;

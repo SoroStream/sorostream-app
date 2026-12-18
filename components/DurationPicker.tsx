@@ -1,14 +1,25 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface DurationPickerProps {
   /** Called with the total duration in seconds whenever it changes. */
   onChange: (seconds: number) => void;
   /** Optional external error message to display (e.g. from parent form validation). */
   error?: string;
-  /** Prefill the picker with an initial duration in seconds (used once on mount). */
+  /** Prefill the picker with an initial duration in seconds (syncs when updated). */
   initialSeconds?: number;
+}
+
+function decomposeSeconds(seconds?: number) {
+  if (!seconds || seconds <= 0) {
+    return { days: 0, hours: 0, minutes: 0 };
+  }
+  return {
+    days: seconds / 86400,
+    hours: Math.floor((seconds % 86400) / 3600),
+    minutes: Math.floor((seconds % 3600) / 60),
+  };
 }
 
 /**
@@ -17,23 +28,47 @@ interface DurationPickerProps {
  * Shows an inline error when all fields are 0 (zero-duration guard).
  */
 export default function DurationPicker({ onChange, error: externalError, initialSeconds }: DurationPickerProps) {
-  const initDays = initialSeconds ? initialSeconds / 86400 : 0;
-  const initHours = initialSeconds ? Math.floor((initialSeconds % 86400) / 3600) : 0;
-  const initMinutes = initialSeconds ? Math.floor((initialSeconds % 3600) / 60) : 0;
-  const [days, setDays] = useState(initDays);
-  const [hours, setHours] = useState(initHours);
-  const [minutes, setMinutes] = useState(initMinutes);
+  const initial = decomposeSeconds(initialSeconds);
+  const [days, setDays] = useState(initial.days);
+  const [hours, setHours] = useState(initial.hours);
+  const [minutes, setMinutes] = useState(initial.minutes);
   const [touched, setTouched] = useState(false);
+  const hasMountedRef = useRef(false);
+  const lastEmittedRef = useRef<number | undefined>(initialSeconds);
 
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      if (initialSeconds && initialSeconds > 0) {
+        onChange(initialSeconds);
+      }
+      return;
+    }
+
+    const normalizedNext = initialSeconds && initialSeconds > 0 ? initialSeconds : 0;
+    const normalizedLast =
+      lastEmittedRef.current && lastEmittedRef.current > 0 ? lastEmittedRef.current : 0;
+
+    // Skip resync when the parent is echoing back the value just emitted via onChange.
+    if (normalizedNext === normalizedLast) {
+      return;
+    }
+
+    lastEmittedRef.current = initialSeconds;
+    const next = decomposeSeconds(initialSeconds);
+    setDays(next.days);
+    setHours(next.hours);
+    setMinutes(next.minutes);
+
     if (initialSeconds && initialSeconds > 0) {
       onChange(initialSeconds);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialSeconds]);
 
   function update(d: number, h: number, m: number) {
     const seconds = Math.round(d * 86_400 + h * 3_600 + m * 60);
+    lastEmittedRef.current = seconds;
     onChange(seconds);
   }
 

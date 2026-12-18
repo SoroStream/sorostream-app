@@ -207,6 +207,7 @@ export default function StreamDetail({ params }: { params: { id: string } }) {
   // ── Stream completion states ───────────────────────────────────────────────
   const [claimFinalLoading, setClaimFinalLoading] = useState(false);
   const [claimFinalDone, setClaimFinalDone] = useState(false);
+  const [claimFinalError, setClaimFinalError] = useState<string | null>(null);
 
   // ── Gift message (stored in localStorage by GiftStreamModal) ──────────────
   const [giftMessage, setGiftMessage] = useState<string | null>(null);
@@ -870,11 +871,14 @@ export default function StreamDetail({ params }: { params: { id: string } }) {
 
   const handleClaimFinal = useCallback(async () => {
     setClaimFinalLoading(true);
+    setClaimFinalError(null);
     try {
       const result = await sorostream.withdraw();
       addToast(`Final amount claimed! Tx: ${result.txHash}`, "success");
       setClaimFinalDone(true);
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Claim failed. Please try again.";
+      setClaimFinalError(message);
       addToast("Claim failed. Please try again.", "error");
     } finally {
       setClaimFinalLoading(false);
@@ -1255,6 +1259,7 @@ export default function StreamDetail({ params }: { params: { id: string } }) {
             onClaim={handleClaimFinal}
             claiming={claimFinalLoading}
             claimed={claimFinalDone}
+            error={claimFinalError}
           />
         )}
 

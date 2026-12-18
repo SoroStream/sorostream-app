@@ -53,8 +53,10 @@ export default function StreamQrModal({
 
   function handleDownload() {
     if (!canvasRef.current) return;
+    const safeRecipient =
+      recipient.slice(0, 8).replace(/[^a-zA-Z0-9._-]/g, "_") || "address";
     const link = document.createElement("a");
-    link.download = `recipient-qr-${recipient.slice(0, 8)}.png`;
+    link.download = `recipient-qr-${safeRecipient}.png`;
     link.href = canvasRef.current.toDataURL("image/png");
     link.click();
   }
