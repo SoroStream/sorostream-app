@@ -19,7 +19,6 @@ import {
   isSessionExpiredError,
   FRIENDLY_SESSION_EXPIRED_MESSAGE,
 } from "@/src/lib/freighter";
-import { ServerKeypairAdapter } from "@/src/lib/wallets";
 
 interface WalletContextValue {
   address: string | null;
@@ -335,17 +334,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }
 
       if (storedType === "server-keypair") {
-        const secret = localStorage.getItem("sorostream_wallet_secret") || "";
-        const adapter = new ServerKeypairAdapter(secret);
-        const available = await adapter.isAvailable();
-        if (!available) return false;
-        const key = await adapter.getPublicKey();
-        if (key) {
-          setAddress(key);
-          setConnectedWalletType("server-keypair");
-          startSessionTracking();
-          return true;
-        }
+        // Server-keypair secrets are never persisted in localStorage; scrub any
+        // legacy stored secret and require manual re-entry.
+        localStorage.removeItem("sorostream_wallet_secret");
         return false;
       }
 

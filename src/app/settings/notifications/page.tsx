@@ -204,7 +204,7 @@ export default function NotificationSettingsPage() {
     if (!prefs) return;
     const trimmed = webhookInput.trim();
     if (enabled && !isValidWebhookUrl(trimmed)) {
-      setWebhookError("Enter a valid https:// webhook URL to enable webhooks.");
+      setWebhookError("Enter a valid https:// webhook URL (or http://localhost for local dev) to enable webhooks.");
       return;
     }
     setWebhookError("");
@@ -242,7 +242,7 @@ export default function NotificationSettingsPage() {
     if (!prefs) return;
     const trimmed = webhookInput.trim();
     if (!isValidWebhookUrl(trimmed)) {
-      setWebhookError("Enter a valid https:// webhook URL before sending a test.");
+      setWebhookError("Enter a valid https:// webhook URL (or http://localhost for local dev) before sending a test.");
       return;
     }
     setWebhookError("");

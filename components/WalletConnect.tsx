@@ -169,9 +169,10 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
           // reconnects manually via "Connect via USB".
           return;
         } else if (storedType === "server-keypair") {
-          const secret = localStorage.getItem("sorostream_wallet_secret") || "";
-          selected = new ServerKeypairAdapter(secret);
-          setSecretInput(secret);
+          // Server-keypair secrets are never persisted in localStorage; scrub any
+          // legacy stored secret and require manual re-entry on reload.
+          localStorage.removeItem("sorostream_wallet_secret");
+          return;
         } else {
           return;
         }
@@ -238,11 +239,8 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
       if (key) {
         localStorage.setItem("sorostream_wallet_connected", "true");
         localStorage.setItem("sorostream_wallet_type", walletType);
-        if (walletType === "server-keypair") {
-          localStorage.setItem("sorostream_wallet_secret", secretInput);
-        } else {
-          localStorage.removeItem("sorostream_wallet_secret");
-        }
+        // Never persist server-keypair secrets in localStorage; also scrub any legacy key.
+        localStorage.removeItem("sorostream_wallet_secret");
         onConnect?.(key, walletType);
         trackEvent({ type: "wallet_connect", success: true });
       }

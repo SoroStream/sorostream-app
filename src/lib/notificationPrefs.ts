@@ -51,7 +51,7 @@ export interface NotificationPrefs {
   streamPrefs?: Record<string, StreamNotificationPref>;
   /** When true, stream state-change events are POSTed to `webhookUrl`. */
   webhookEnabled: boolean;
-  /** Destination for webhook POST events (must be an https:// URL). */
+  /** Destination for webhook POST events (https:// URL, or http://localhost for local dev). */
   webhookUrl: string;
 }
 
@@ -83,16 +83,26 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+const LOCALHOST_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 /**
  * Validate a webhook URL. Requires a secure https:// endpoint (no secrets in
- * plain http), and must be a syntactically valid absolute URL.
+ * plain http), except for loopback addresses (`localhost`, `127.0.0.1`, `[::1]`)
+ * which also permit `http://` for local development and testing.
  */
 export function isValidWebhookUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:";
+    if (parsed.protocol === "https:") return true;
+    if (
+      parsed.protocol === "http:" &&
+      LOCALHOST_HOSTNAMES.has(parsed.hostname.toLowerCase())
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

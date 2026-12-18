@@ -24,6 +24,48 @@ interface Changelog {
  */
 const STORAGE_KEY = "sorostream-changelog-seen";
 
+let cachedChangelog: Changelog | null = null;
+let inFlightChangelog: Promise<Changelog | null> | null = null;
+let cachedFetchFn: typeof globalThis.fetch | undefined;
+
+/**
+ * Fetch `/CHANGELOG.json` once and share the resolved payload (and any
+ * in-flight request) between `useChangelogUnread` and `ChangelogModal`.
+ * Resets automatically when `globalThis.fetch` changes (e.g. between tests).
+ */
+async function getChangelog(): Promise<Changelog | null> {
+  const currentFetch = globalThis.fetch;
+  if (currentFetch !== cachedFetchFn) {
+    cachedChangelog = null;
+    inFlightChangelog = null;
+    cachedFetchFn = currentFetch;
+  }
+
+  if (cachedChangelog) return cachedChangelog;
+  if (inFlightChangelog) return inFlightChangelog;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch("/CHANGELOG.json");
+      if (!res.ok) return null;
+      const data: Changelog = await res.json();
+      if (cachedFetchFn === currentFetch) {
+        cachedChangelog = data;
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      if (inFlightChangelog === promise) {
+        inFlightChangelog = null;
+      }
+    }
+  })();
+
+  inFlightChangelog = promise;
+  return promise;
+}
+
 /**
  * Check whether the latest changelog version has been seen by the user.
  *
@@ -34,15 +76,10 @@ export function useChangelogUnread(): boolean {
 
   useEffect(() => {
     async function check() {
-      try {
-        const res = await fetch("/CHANGELOG.json");
-        if (!res.ok) return;
-        const data: Changelog = await res.json();
-        const seen = localStorage.getItem(STORAGE_KEY);
-        setUnread(seen !== data.version);
-      } catch {
-        // ignore
-      }
+      const data = await getChangelog();
+      if (!data) return;
+      const seen = localStorage.getItem(STORAGE_KEY);
+      setUnread(seen !== data.version);
     }
     void check();
   }, []);
@@ -64,15 +101,10 @@ export default function ChangelogModal({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     async function load() {
-      try {
-        const res = await fetch("/CHANGELOG.json");
-        if (!res.ok) return;
-        const data: Changelog = await res.json();
-        setChangelog(data);
-        localStorage.setItem(STORAGE_KEY, data.version);
-      } catch {
-        // ignore
-      }
+      const data = await getChangelog();
+      if (!data) return;
+      setChangelog(data);
+      localStorage.setItem(STORAGE_KEY, data.version);
     }
     void load();
   }, [open]);

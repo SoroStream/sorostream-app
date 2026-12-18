@@ -18,6 +18,26 @@ interface StreamCompletedBannerProps {
   claimed?: boolean;
 }
 
+const COMPLETED_NOTIFIED_KEY_PREFIX = "sorostream_notified_completed_";
+
+function hasNotifiedCompletion(streamId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(`${COMPLETED_NOTIFIED_KEY_PREFIX}${streamId}`) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markCompletionNotified(streamId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(`${COMPLETED_NOTIFIED_KEY_PREFIX}${streamId}`, "true");
+  } catch {
+    // Ignore storage errors (e.g. private browsing / quota exceeded).
+  }
+}
+
 /**
  * Banner shown on the stream detail page when `currentTime >= endTime`.
  *
@@ -36,7 +56,7 @@ export default function StreamCompletedBanner({
   claimed = false,
 }: StreamCompletedBannerProps) {
   const [showAnim, setShowAnim] = useState(false);
-  const notifiedRef = useRef(false);
+  const notifiedRef = useRef<string | null>(null);
   const { addToast } = useToast();
 
   // Trigger the completion animation when claimed flips to true.
@@ -46,12 +66,14 @@ export default function StreamCompletedBanner({
     }
   }, [claimed]);
 
-  // Send a browser notification once when the banner first mounts (i.e. stream
-  // just completed).  We only attempt this if the browser API is available and
-  // permission has already been granted — we never prompt for permission here.
+  // Send a toast and browser notification once per stream when it completes.
+  // Persisted in localStorage so remounting the banner (e.g. navigating away
+  // and back) does not re-fire notifications, with notifiedRef as an in-memory
+  // guard for StrictMode or environments where storage is unavailable.
   useEffect(() => {
-    if (notifiedRef.current) return;
-    notifiedRef.current = true;
+    if (notifiedRef.current === streamId || hasNotifiedCompletion(streamId)) return;
+    notifiedRef.current = streamId;
+    markCompletionNotified(streamId);
 
     addToast(`Stream #${streamId} completed. Final funds are ready to claim.`, "success");
 
