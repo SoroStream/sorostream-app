@@ -8,13 +8,13 @@ import QRCode from "qrcode";
 /**
  * The URI encoded in the recipient QR code.
  *
- * A Stellar account (G…) becomes a SEP-7 pay request that names the network
- * through `network_passphrase`. Without it, wallets assume the public
- * network, so a testnet user's QR would point at mainnet. Anything else
- * (e.g. a federation address) is encoded as-is.
+ * Stellar accounts (G…) and federation addresses (containing `*`) become a
+ * SEP-7 pay request that names the network through `network_passphrase`.
+ * Without it, wallets assume the public network, so a testnet user's QR
+ * would point at mainnet. Anything else is encoded as-is.
  */
 export function buildRecipientQrUri(recipient: string, network: Network): string {
-  if (!recipient.startsWith("G")) return recipient;
+  if (!recipient.startsWith("G") && !recipient.includes("*")) return recipient;
   const params = new URLSearchParams({
     destination: recipient,
     network_passphrase: NETWORK_CONFIG[network].networkPassphrase,

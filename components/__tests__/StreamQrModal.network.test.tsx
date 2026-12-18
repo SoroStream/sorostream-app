@@ -106,7 +106,15 @@ describe('buildRecipientQrUri', () => {
     );
   });
 
-  it('leaves non-account recipients unchanged', () => {
-    expect(buildRecipientQrUri('alice*example.com', 'mainnet')).toBe('alice*example.com');
+  it('builds a SEP-7 pay URI for federation addresses', () => {
+    const uri = new URL(buildRecipientQrUri('alice*example.com', 'mainnet'));
+    expect(uri.protocol).toBe('web+stellar:');
+    expect(uri.pathname).toBe('pay');
+    expect(uri.searchParams.get('destination')).toBe('alice*example.com');
+    expect(uri.searchParams.get('network_passphrase')).toBe(MAINNET);
+  });
+
+  it('leaves non-Stellar recipients unchanged', () => {
+    expect(buildRecipientQrUri('not-a-stellar-recipient', 'mainnet')).toBe('not-a-stellar-recipient');
   });
 });

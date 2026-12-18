@@ -17,6 +17,7 @@ import { trackEvent } from "@/src/lib/analytics";
 import { useWallet } from "@/src/context/WalletContext";
 import FreighterInstallPrompt from "@/components/FreighterInstallPrompt";
 import { isFreighterInstalled } from "@/src/lib/freighter";
+import { restoreServerKeypairAdapter } from "@/src/lib/serverKeypairReconnect";
 
 interface WalletConnectProps {
   onConnect?: (publicKey: string, walletType: WalletType) => void;
@@ -169,9 +170,18 @@ export default function WalletConnect({ onConnect, compact = false }: WalletConn
           // reconnects manually via "Connect via USB".
           return;
         } else if (storedType === "server-keypair") {
-          const secret = localStorage.getItem("sorostream_wallet_secret") || "";
-          selected = new ServerKeypairAdapter(secret);
-          setSecretInput(secret);
+          const restored = await restoreServerKeypairAdapter();
+          if (!restored) {
+            handleDisconnect();
+            return;
+          }
+          setSecretInput(restored.secret);
+          setWalletType(storedType);
+          setAdapter(restored.adapter);
+          // Sync to context so the watcher takes over from here
+          await contextConnect();
+          onConnect?.(restored.publicKey, storedType);
+          return;
         } else {
           return;
         }

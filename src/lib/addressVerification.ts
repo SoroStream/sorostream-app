@@ -12,6 +12,7 @@
  * - "pending" (gray): Verification in progress
  */
 
+import { StrKey } from "@stellar/stellar-sdk";
 import { invalidateFederationCache, isLookupAborted, LookupAbortedError, resolveFederationName } from "./federation";
 import { invalidateTomlDisplayName } from "./stellarToml";
 
@@ -69,9 +70,9 @@ function writeVerificationCache(verification: AddressVerification): void {
   }
 }
 
-/** G-address shape shared by the Horizon check and the TOML invalidation path. */
-function isGAddress(address: string): boolean {
-  return address.startsWith("G") && address.length === 56;
+/** Stellar G-address validity check (prefix, length, and StrKey CRC-16 checksum). */
+export function isGAddress(address: string): boolean {
+  return typeof address === "string" && StrKey.isValidEd25519PublicKey(address);
 }
 
 /**

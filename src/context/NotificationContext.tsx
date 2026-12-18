@@ -51,10 +51,17 @@ interface NotificationContextValue {
 
 const NotificationContext = createContext<NotificationContextValue | undefined>(undefined);
 
+const EVENT_SECTION_MAP: Record<StreamEvent["type"], string> = {
+  creation: "/dashboard",
+  withdrawal: "/dashboard",
+  "top-up": "/dashboard",
+  cancellation: "/activity",
+  alert: "/activity",
+};
+
 /** Map a stream event to the nav section whose badge it should increment. */
-function sectionForEvent(_event: StreamEvent): string {
-  // All transaction/stream activity surfaces under the Dashboard today.
-  return "/dashboard";
+export function sectionForEvent(event: StreamEvent): string {
+  return EVENT_SECTION_MAP[event.type] ?? "/dashboard";
 }
 
 function load(): PersistedState {

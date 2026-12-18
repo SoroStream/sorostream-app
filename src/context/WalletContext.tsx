@@ -19,7 +19,7 @@ import {
   isSessionExpiredError,
   FRIENDLY_SESSION_EXPIRED_MESSAGE,
 } from "@/src/lib/freighter";
-import { ServerKeypairAdapter } from "@/src/lib/wallets";
+import { restoreServerKeypairAdapter } from "@/src/lib/serverKeypairReconnect";
 
 interface WalletContextValue {
   address: string | null;
@@ -335,18 +335,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }
 
       if (storedType === "server-keypair") {
-        const secret = localStorage.getItem("sorostream_wallet_secret") || "";
-        const adapter = new ServerKeypairAdapter(secret);
-        const available = await adapter.isAvailable();
-        if (!available) return false;
-        const key = await adapter.getPublicKey();
-        if (key) {
-          setAddress(key);
-          setConnectedWalletType("server-keypair");
-          startSessionTracking();
-          return true;
-        }
-        return false;
+        const restored = await restoreServerKeypairAdapter();
+        if (!restored) return false;
+        setAddress(restored.publicKey);
+        setConnectedWalletType("server-keypair");
+        startSessionTracking();
+        return true;
       }
 
       // Ledger requires manual transport interaction — cannot auto-reconnect.
