@@ -36,11 +36,13 @@ type DeferredPromptEvent = Event & {
 };
 
 let _deferredPrompt: DeferredPromptEvent | null = null;
+let _captured = false;
 const _listeners = new Set<(e: DeferredPromptEvent | null) => void>();
 
 /** Call once at app startup to capture the browser's install prompt event. */
 export function captureDeferredPrompt(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || _captured) return;
+  _captured = true;
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); // prevent automatic mini-infobar

@@ -88,7 +88,7 @@ export function BookmarksProvider({ children }: { children: ReactNode }) {
           }
           next.add(id);
         }
-        setLastEvictedId(null);
+        setLastEvictedId((prevEvicted) => (prevEvicted === id ? null : prevEvicted));
         saveBookmarks(address, next);
         return next;
       });

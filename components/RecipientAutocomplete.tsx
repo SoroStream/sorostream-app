@@ -46,9 +46,10 @@ export default function RecipientAutocomplete({
     error: string | null;
   }>({ status: "idle", address: null, error: null });
 
-  // Refs for debounce timer and AbortController (issue #579)
+  // Refs for debounce timer, AbortController (issue #579), and last resolved address (#1034)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastResolvedAddressRef = useRef<string | null>(null);
 
   useEffect(() => {
     setContacts(getContacts(senderAddress));
@@ -68,11 +69,18 @@ export default function RecipientAutocomplete({
       abortControllerRef.current = null;
     }
 
-    // Reset federation state if input doesn't contain * (not a federation address)
+    // Reset federation state if input doesn't contain * (not a federation address),
+    // unless value is the G-address we just resolved to (#1034).
     if (!value.includes("*")) {
+      if (lastResolvedAddressRef.current === value) {
+        return;
+      }
+      lastResolvedAddressRef.current = null;
       setFederationResolution({ status: "idle", address: null, error: null });
       return;
     }
+
+    lastResolvedAddressRef.current = null;
 
     // Show "resolving" immediately so the user sees feedback, then debounce the
     // actual network request by LOOKUP_DEBOUNCE_MS after the last keystroke.
@@ -93,6 +101,7 @@ export default function RecipientAutocomplete({
           if (controller.signal.aborted) return;
 
           if (resolved) {
+            lastResolvedAddressRef.current = resolved;
             setFederationResolution({ status: "resolved", address: resolved, error: null });
             // Auto-update the field to the resolved G-address
             onChange(resolved);

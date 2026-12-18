@@ -329,6 +329,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           setAddress(publicKey);
           setConnectedWalletType("freighter");
           startSessionTracking();
+          startWatcher();
           return true;
         }
         return false;
@@ -354,7 +355,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } catch {
       return false;
     }
-  }, [startSessionTracking]);
+  }, [startSessionTracking, startWatcher]);
 
   /**
    * Classify a wallet/signing error. Expired-session errors set the
@@ -495,9 +496,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   /** Proactive session validity check. Called every 60s when app is focused. */
   const checkSessionValidity = useCallback(async () => {
     if (!address || !sessionExpiresAt) return;
-    // If the session has passed its expiry time, auto-disconnect
+    // If the session has passed its expiry time, auto-disconnect and stop the
+    // watcher so the next poll tick doesn't silently re-set the address (#1032).
     if (Date.now() >= sessionExpiresAt) {
       setSessionExpired(true);
+      stopWatcher();
       disconnect();
       return;
     }
@@ -508,13 +511,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const connected = await freighterAdapter.isConnected();
         if (!connected && address) {
           setSessionExpired(true);
+          stopWatcher();
           disconnect();
         }
       } catch {
         // Silently fail — the time-based check above is the primary guard
       }
     }
-  }, [address, sessionExpiresAt, disconnect, connectedWalletType, freighterAdapter]);
+  }, [address, sessionExpiresAt, disconnect, stopWatcher, connectedWalletType, freighterAdapter]);
 
   /** Start/stop the 60-second session validity poll based on page visibility. */
   useEffect(() => {
