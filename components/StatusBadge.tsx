@@ -13,7 +13,7 @@
  *   Completed → blue   (all funds distributed)
  *   Ended     → blue   (alias for Completed)
  *   Cancelled → red    (stream terminated early)
- *   Scheduled → blue/pulse (stream is queued but not yet started)
+ *   Scheduled → blue   (stream is queued but not yet started)
  *   default   → gray   (unknown / unrecognised status)
  */
 

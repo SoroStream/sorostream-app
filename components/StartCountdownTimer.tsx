@@ -1,23 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { computeRemaining } from "@/src/lib/timeRemaining";
 
 interface StartCountdownTimerProps {
   /** Unix timestamp in seconds for the scheduled start. */
   scheduledStartTime: number;
-}
-
-function computeRemaining(unixSeconds: number) {
-  const diff = unixSeconds * 1000 - Date.now();
-  if (diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, started: true };
-  const totalSecs = Math.floor(diff / 1000);
-  return {
-    days: Math.floor(totalSecs / 86400),
-    hours: Math.floor((totalSecs % 86400) / 3600),
-    minutes: Math.floor((totalSecs % 3600) / 60),
-    seconds: totalSecs % 60,
-    started: false,
-  };
 }
 
 /**
@@ -31,16 +19,18 @@ function computeRemaining(unixSeconds: number) {
  * "freeze then jump" behaviour described in issue #524.
  */
 export default function StartCountdownTimer({ scheduledStartTime }: StartCountdownTimerProps) {
-  const [remaining, setRemaining] = useState(() => computeRemaining(scheduledStartTime));
+  const [remaining, setRemaining] = useState(() =>
+    computeRemaining(new Date(scheduledStartTime * 1000)),
+  );
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (remaining.started) return;
+    if (remaining.expired) return;
 
     function recalculate() {
-      const next = computeRemaining(scheduledStartTime);
+      const next = computeRemaining(new Date(scheduledStartTime * 1000));
       setRemaining(next);
-      if (next.started && intervalRef.current) {
+      if (next.expired && intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
@@ -74,9 +64,9 @@ export default function StartCountdownTimer({ scheduledStartTime }: StartCountdo
       if (intervalRef.current) clearInterval(intervalRef.current);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [scheduledStartTime, remaining.started]);
+  }, [scheduledStartTime, remaining.expired]);
 
-  if (remaining.started) {
+  if (remaining.expired) {
     return (
       <div className="flex items-center justify-center gap-2 py-2">
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-green-900 text-green-300 border border-green-700">

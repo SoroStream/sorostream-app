@@ -877,7 +877,7 @@ function DashboardContent() {
             <div role="tabpanel" aria-label="My Streams">
 
             {/* Archive banner — shown when streams have been auto-archived */}
-            <ArchiveBanner />
+            <ArchiveBanner refreshTrigger={streams} />
 
             {/* Expiry alerts — amber/red banners for streams expiring within 24h / 1h */}
             {address && (

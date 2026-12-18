@@ -12,12 +12,32 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getArchivedStreams } from "@/src/lib/sorostream";
 
-export default function ArchiveBanner() {
+export interface ArchiveBannerProps {
+  /** Optional value (e.g. dashboard streams) that triggers a count refresh when it changes. */
+  refreshTrigger?: unknown;
+}
+
+export default function ArchiveBanner({ refreshTrigger }: ArchiveBannerProps = {}) {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    setCount(getArchivedStreams().length);
-  }, []);
+    const refresh = () => setCount(getArchivedStreams().length);
+    refresh();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+
+    window.addEventListener("focus", refresh);
+    window.addEventListener("sorostream:refresh-streams", refresh);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("sorostream:refresh-streams", refresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshTrigger]);
 
   if (count === 0) return null;
 

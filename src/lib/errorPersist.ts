@@ -23,6 +23,15 @@ function keyFor(streamId: string): string {
   return `${STORAGE_PREFIX}${streamId}`;
 }
 
+/**
+ * Evict the oldest persisted errors when the count exceeds
+ * `MAX_PERSISTED_STREAM_ERRORS`.
+ *
+ * Note: This LRU eviction relies on `sessionStorage.key(i)` iterating in
+ * insertion order. While the Web Storage specification does not guarantee
+ * key ordering, current browsers maintain insertion order; `touchError`
+ * removes and re-inserts keys so the most recently used entry moves to the end.
+ */
 function trimOldestErrors(): void {
   const storage = window.sessionStorage;
   const keys: string[] = [];
@@ -37,6 +46,7 @@ function trimOldestErrors(): void {
 
 function touchError(key: string, message: string): void {
   const storage = window.sessionStorage;
+  // Remove and re-insert so browsers that preserve insertion order treat `key` as most recently used.
   storage.removeItem(key);
   storage.setItem(key, message);
   trimOldestErrors();
