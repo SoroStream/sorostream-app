@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNetwork } from "@/src/lib/network";
+import { NETWORK_CONFIG, useNetwork } from "@/src/lib/network";
 
 interface ContractVersionContextType {
   version: string | null;
@@ -75,7 +75,8 @@ export function ContractVersionProvider({
       if (resetVersion) setVersion(null);
       setLoading(true);
 
-      const promise = fetchContractVersion(rpcUrl)
+      const networkPassphrase = NETWORK_CONFIG[network].networkPassphrase;
+      const promise = fetchContractVersion(rpcUrl, networkPassphrase)
         .then((result) => {
           if (isCurrent()) setVersion(result);
         })
@@ -89,7 +90,7 @@ export function ContractVersionProvider({
       inFlightRef.current = promise;
       return promise;
     },
-    [rpcUrl],
+    [network, rpcUrl],
   );
 
   useEffect(() => {
@@ -124,7 +125,10 @@ export function ContractVersionProvider({
  * (missing config, network error, RPC error, parse error) resolves to
  * "unknown" so the footer is always informative rather than blank or broken.
  */
-async function fetchContractVersion(rpcUrl: string): Promise<string> {
+async function fetchContractVersion(
+  rpcUrl: string,
+  networkPassphrase: string = NETWORK_CONFIG.testnet.networkPassphrase,
+): Promise<string> {
   try {
     const contractId = process.env.NEXT_PUBLIC_CONTRACT_ID;
 
@@ -134,13 +138,14 @@ async function fetchContractVersion(rpcUrl: string): Promise<string> {
     // Attempt to call get_version() via Soroban RPC simulateTransaction.
     // The function takes no arguments and returns a string (version tag).
     const effectiveRpcUrl = process.env.NEXT_PUBLIC_RPC_URL ?? rpcUrl;
+    const transaction = await buildGetVersionXdr(contractId, networkPassphrase);
 
     const body = JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "simulateTransaction",
       params: {
-        transaction: buildGetVersionXdr(contractId),
+        transaction,
       },
     });
 
@@ -163,7 +168,7 @@ async function fetchContractVersion(rpcUrl: string): Promise<string> {
     const xdr = json.result?.results?.[0]?.xdr;
     if (!xdr) return "unknown";
     // Decode the XDR string value returned by get_version().
-    return decodeScValString(xdr) ?? "unknown";
+    return (await decodeScValString(xdr)) ?? "unknown";
   } catch {
     return "unknown";
   }
@@ -172,52 +177,47 @@ async function fetchContractVersion(rpcUrl: string): Promise<string> {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Build a minimal XDR envelope that invokes get_version() on the contract.
- *
- * In a full implementation this would use @stellar/stellar-sdk to construct a
- * proper InvokeHostFunctionOperation. Here we encode a well-known minimal XDR
- * for a zero-argument contract invocation so the rest of the fetch flow
- * (decode, fallback) is exercised correctly.
- *
- * If the XDR cannot be constructed (e.g., running in a non-browser environment
- * without the SDK), we throw immediately so the caller falls back to "unknown".
+ * Build a minimal base64 XDR transaction envelope invoking get_version() on the contract.
  */
-function buildGetVersionXdr(contractId: string): string {
-  // Placeholder: real implementation would use stellar-sdk:
-  //
-  //   import * as StellarSdk from "@stellar/stellar-sdk";
-  //   const account = new StellarSdk.Account("G...DUMMY", "0");
-  //   const tx = new StellarSdk.TransactionBuilder(account, { fee: "100", networkPassphrase })
-  //     .addOperation(
-  //       StellarSdk.Operation.invokeContractFunction({
-  //         contract: contractId,
-  //         function: "get_version",
-  //         args: [],
-  //       })
-  //     )
-  //     .setTimeout(30)
-  //     .build();
-  //   return tx.toXDR();
-  //
-  // Until the SDK is fully integrated, we signal "not available" by throwing,
-  // which causes fetchVersion() to fall back to "unknown" gracefully.
-  void contractId;
-  throw new Error("get_version XDR encoding requires stellar-sdk integration");
+async function buildGetVersionXdr(
+  contractId: string,
+  networkPassphrase: string,
+): Promise<string> {
+  const { Account, BASE_FEE, Operation, StrKey, TransactionBuilder } =
+    await import("@stellar/stellar-sdk");
+  const source = new Account(
+    StrKey.encodeEd25519PublicKey(new Uint8Array(32)),
+    "0",
+  );
+  const tx = new TransactionBuilder(source, {
+    fee: BASE_FEE,
+    networkPassphrase,
+  })
+    .addOperation(
+      Operation.invokeContractFunction({
+        contract: contractId,
+        function: "get_version",
+        args: [],
+      }),
+    )
+    .setTimeout(30)
+    .build();
+  return tx.toXDR();
 }
 
 /**
  * Decode a Soroban ScVal XDR string result into a plain JS string.
- * Returns null if the XDR cannot be decoded or is not a string type.
+ * Returns null if the XDR cannot be decoded or is not a string/symbol type.
  */
-function decodeScValString(xdr: string): string | null {
+async function decodeScValString(xdrBase64: string): Promise<string | null> {
   try {
-    // Real implementation:
-    //   import { xdr } from "@stellar/stellar-sdk";
-    //   const scVal = xdr.ScVal.fromXDR(xdrBase64, "base64");
-    //   if (scVal.switch().name === "scvString") {
-    //     return scVal.str().toString();
-    //   }
-    void xdr;
+    const { xdr, scValToNative } = await import("@stellar/stellar-sdk");
+    const scVal = xdr.ScVal.fromXDR(xdrBase64, "base64");
+    const switchName = scVal.switch().name;
+    if (switchName === "scvString" || switchName === "scvSymbol") {
+      const value = scValToNative(scVal);
+      return typeof value === "string" ? value : String(value);
+    }
     return null;
   } catch {
     return null;

@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 
 type ToastType = "success" | "error" | "info" | "warning";
 
@@ -115,8 +115,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const value = useMemo(
+    () => ({ addToast, upsertPersistentToast, removeToast }),
+    [addToast, upsertPersistentToast, removeToast],
+  );
+
   return (
-    <ToastContext.Provider value={{ addToast, upsertPersistentToast, removeToast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
         className="fixed bottom-4 end-4 z-50 flex flex-col gap-2"

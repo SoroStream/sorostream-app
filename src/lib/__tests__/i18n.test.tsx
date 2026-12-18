@@ -63,7 +63,8 @@ describe("RTL locales", () => {
     const { setLanguage } = useSettings();
     const t = useTranslations("settings");
     const detail = useTranslations("stream_detail");
-    return <><span data-testid="title">{t("title")}</span><span data-testid="fallback">{detail("title", { id: "42" })}</span>
+    const streamNew = useTranslations("stream_new");
+    return <><span data-testid="title">{t("title")}</span><span data-testid="detail">{detail("title", { id: "42" })}</span><span data-testid="fallback">{streamNew("recipient_contacts_label")}</span>
       <button onClick={() => setLanguage("ar")}>Arabic</button>
       <button onClick={() => setLanguage("he")}>Hebrew</button>
       <button onClick={() => setLanguage("en")}>LTR</button></>;
@@ -74,7 +75,8 @@ describe("RTL locales", () => {
     expect(document.documentElement.dir).toBe("rtl");
     expect(document.documentElement.lang).toBe("ar");
     expect(screen.getByTestId("title")).toHaveTextContent("دفتر العناوين");
-    expect(screen.getByTestId("fallback")).toHaveTextContent("Stream #42");
+    expect(screen.getByTestId("detail")).toHaveTextContent("الدفق #42");
+    expect(screen.getByTestId("fallback")).toHaveTextContent("Address book");
     fireEvent.click(screen.getByText("Hebrew"));
     expect(document.documentElement.lang).toBe("he");
     expect(screen.getByTestId("title")).toHaveTextContent("פנקס כתובות");

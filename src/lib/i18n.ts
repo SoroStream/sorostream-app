@@ -7,17 +7,30 @@ import pt from "../locales/pt.json";
 import es from "../locales/es.json";
 import { useSettings } from "@/src/context/SettingsContext";
 
-const translations: Record<string, typeof en> = {
-  en,
-  pt,
-  es,
-  ar: { ...en, settings: { ...en.settings, ...ar.settings }, nav: { ...en.nav, ...ar.nav } },
-  he: { ...en, settings: { ...en.settings, ...he.settings }, nav: { ...en.nav, ...he.nav } },
-};
-
 type Messages = typeof en;
 type Namespace = keyof Messages;
 type Key<N extends Namespace> = keyof Messages[N] & string;
+
+function mergeWithFallback(
+  base: Messages,
+  override: Partial<Record<Namespace, Record<string, string>>>,
+): Messages {
+  const merged = { ...base };
+  for (const ns of Object.keys(base) as Namespace[]) {
+    if (override[ns]) {
+      merged[ns] = { ...base[ns], ...override[ns] } as Messages[typeof ns];
+    }
+  }
+  return merged;
+}
+
+const translations: Record<string, Messages> = {
+  en,
+  pt,
+  es,
+  ar: mergeWithFallback(en, ar),
+  he: mergeWithFallback(en, he),
+};
 
 /** next-intl translation adapter with English fallback and a stable function per locale. */
 export function useTranslations<N extends Namespace>(namespace: N) {

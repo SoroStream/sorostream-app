@@ -61,6 +61,10 @@ function positiveThreshold(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function nonNegativeDuration(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
 const PreferencesContext = createContext<PreferencesContextValue | undefined>(undefined);
 
 function loadPreferences(): StreamPreferences {
@@ -73,8 +77,8 @@ function loadPreferences(): StreamPreferences {
       rpcDegradedMs: positiveThreshold(parsed.rpcDegradedMs),
       rpcUnreachableBannerSeconds: positiveThreshold(parsed.rpcUnreachableBannerSeconds),
       defaultToken: parsed.defaultToken ?? DEFAULT_PREFERENCES.defaultToken,
-      defaultDuration: parsed.defaultDuration ?? DEFAULT_PREFERENCES.defaultDuration,
-      defaultCliffDuration: parsed.defaultCliffDuration ?? DEFAULT_PREFERENCES.defaultCliffDuration,
+      defaultDuration: nonNegativeDuration(parsed.defaultDuration),
+      defaultCliffDuration: nonNegativeDuration(parsed.defaultCliffDuration),
       // A theme saved by an older app version may no longer exist; fall back
       // to the default instead of applying an unknown theme name.
       preferredTheme: isPreferredTheme(parsed.preferredTheme)
@@ -110,16 +114,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setDefaultDuration = useCallback((value: number) => {
+    const valid = nonNegativeDuration(value);
     setPrefs((prev) => {
-      const next = { ...prev, defaultDuration: value };
+      const next = { ...prev, defaultDuration: valid };
       persist(next);
       return next;
     });
   }, []);
 
   const setDefaultCliffDuration = useCallback((value: number) => {
+    const valid = nonNegativeDuration(value);
     setPrefs((prev) => {
-      const next = { ...prev, defaultCliffDuration: value };
+      const next = { ...prev, defaultCliffDuration: valid };
       persist(next);
       return next;
     });
@@ -135,9 +141,13 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const saveAll = useCallback((partial: Partial<StreamPreferences>) => {
     setPrefs((prev) => {
-      const next = { ...prev, ...partial,
+      const next = {
+        ...prev,
+        ...partial,
         rpcDegradedMs: positiveThreshold(partial.rpcDegradedMs === undefined ? prev.rpcDegradedMs : partial.rpcDegradedMs),
         rpcUnreachableBannerSeconds: positiveThreshold(partial.rpcUnreachableBannerSeconds === undefined ? prev.rpcUnreachableBannerSeconds : partial.rpcUnreachableBannerSeconds),
+        defaultDuration: nonNegativeDuration(partial.defaultDuration === undefined ? prev.defaultDuration : partial.defaultDuration),
+        defaultCliffDuration: nonNegativeDuration(partial.defaultCliffDuration === undefined ? prev.defaultCliffDuration : partial.defaultCliffDuration),
       };
       persist(next);
       return next;
