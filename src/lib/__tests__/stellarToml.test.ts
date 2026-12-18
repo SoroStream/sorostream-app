@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PROBE_DOMAINS,
   getProbeDomains,
+  parseTomlAccounts,
   resolveTomlDisplayName,
 } from "../stellarToml";
 
@@ -104,5 +105,23 @@ describe("resolveTomlDisplayName probe sequence (#699)", () => {
     expect(probedUrls(fetchMock).sort()).toEqual(
       DEFAULT_PROBE_DOMAINS.map((d) => `https://${d}/.well-known/stellar.toml`).sort(),
     );
+  });
+});
+
+describe("parseTomlAccounts", () => {
+  it("handles escaped quotes and backslashes in TOML string values", () => {
+    const toml = `[[ACCOUNTS]]
+address = "GHEXATOMLADDRESS"
+alias = "Alice \\"The Boss\\" Smith"
+
+[[ACCOUNTS]]
+address = "GSECONDADDRESS"
+alias = "C:\\\\Treasury\\\\Main"
+`;
+
+    expect(parseTomlAccounts(toml)).toEqual([
+      { address: "GHEXATOMLADDRESS", alias: 'Alice "The Boss" Smith' },
+      { address: "GSECONDADDRESS", alias: "C:\\Treasury\\Main" },
+    ]);
   });
 });

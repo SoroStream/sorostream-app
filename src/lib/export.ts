@@ -5,6 +5,8 @@ export interface StreamHistoryEntry {
   type: "withdrawal" | "top-up" | "creation" | "cancellation";
   amount: string;
   txHash: string;
+  sender?: string;
+  recipient?: string;
   /**
    * True when this entry was synthesised client-side (not sourced from an
    * on-chain event or an indexer). Must never appear in exported CSVs or be
@@ -13,13 +15,15 @@ export interface StreamHistoryEntry {
   isMock?: boolean;
 }
 
+function formatHistoryCsvRow(entry: StreamHistoryEntry): string {
+  const date = new Date(entry.timestamp).toLocaleString();
+  const amount = (Number(entry.amount) / STROOPS_PER_UNIT).toFixed(2);
+  return [date, entry.type, amount, "USDC", entry.txHash].map(escapeCsvCell).join(",");
+}
+
 export function toCSV(entries: StreamHistoryEntry[]): string {
   const header = "date,type,amount,token,transaction_id";
-  const rows = entries.map((e) => {
-    const date = new Date(e.timestamp).toLocaleString();
-    const amount = (Number(e.amount) / 10_000_000).toFixed(2);
-    return `${date},${e.type},${amount},USDC,${e.txHash}`;
-  });
+  const rows = entries.map(formatHistoryCsvRow);
   return [header, ...rows].join("\n");
 }
 
@@ -126,8 +130,8 @@ export async function exportTransactions(
     const { exportStreamsPdf } = await import("./pdfExport");
     const streamItems = filtered.map((e, idx) => ({
       id: String(idx + 1),
-      sender: account || "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
-      recipient: "GB7B2XS7YYUWVLXUYG6EWBEYHV4WTUY5VWFDOXWOITVNHAJBMMRV7ZGO",
+      sender: e.sender || account || "",
+      recipient: e.recipient || "",
       deposit: Number(e.amount),
       token: "USDC",
       startTime: e.timestamp,
@@ -147,11 +151,7 @@ export async function exportTransactions(
   const chunks: string[] = ["date,type,amount,token,transaction_id\n"];
   for (let i = 0; i < filtered.length; i += CHUNK_SIZE) {
     const slice = filtered.slice(i, i + CHUNK_SIZE);
-    const rows = slice.map((e) => {
-      const date = new Date(e.timestamp).toLocaleString();
-      const amount = (Number(e.amount) / 10_000_000).toFixed(2);
-      return `${date},${e.type},${amount},USDC,${e.txHash}`;
-    });
+    const rows = slice.map(formatHistoryCsvRow);
     chunks.push(rows.join("\n") + "\n");
     onProgress?.(Math.min(1, (i + CHUNK_SIZE) / Math.max(1, filtered.length)));
     if (filtered.length > LARGE_EXPORT_THRESHOLD) {
@@ -231,9 +231,10 @@ export function buildWalletStreamsCsv(
   walletAddress?: string | null,
   now = Date.now(),
 ): { filename: string; csv: string; rowCount: number } {
-  const prefix = walletAddress?.slice(0, 5) ?? "";
-  const relevant = prefix
-    ? streams.filter((stream) => stream.sender.includes(prefix) || stream.recipient.includes(prefix))
+  const relevant = walletAddress
+    ? streams.filter(
+        (stream) => stream.sender === walletAddress || stream.recipient === walletAddress,
+      )
     : streams;
   const header = [
     "stream_id",
@@ -321,11 +322,7 @@ export function downloadCSVStreaming(entries: StreamHistoryEntry[], streamId: st
   const CHUNK_SIZE = 100;
   for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
     const chunk = entries.slice(i, i + CHUNK_SIZE);
-    const rows = chunk.map((e) => {
-      const dateStr = new Date(e.timestamp).toLocaleString();
-      const amount = (Number(e.amount) / 10_000_000).toFixed(2);
-      return `${dateStr},${e.type},${amount},USDC,${e.txHash}`;
-    });
+    const rows = chunk.map(formatHistoryCsvRow);
     chunks.push(rows.join("\n") + "\n");
   }
   

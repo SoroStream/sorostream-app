@@ -92,6 +92,29 @@ async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   }
 }
 
+function unescapeTomlString(raw: string): string {
+  return raw.replace(/\\(.)/g, (_, ch: string) => {
+    switch (ch) {
+      case '"':
+        return '"';
+      case "\\":
+        return "\\";
+      case "n":
+        return "\n";
+      case "r":
+        return "\r";
+      case "t":
+        return "\t";
+      case "b":
+        return "\b";
+      case "f":
+        return "\f";
+      default:
+        return `\\${ch}`;
+    }
+  });
+}
+
 /**
  * Parse the [[ACCOUNTS]] sections of a stellar.toml document.
  * Only supports plain `key = "value"` pairs inside each block, which covers
@@ -127,9 +150,10 @@ export function parseTomlAccounts(toml: string): TomlAccount[] {
 
     if (!inAccounts) continue;
 
-    const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*"([^"]*)"/);
+    const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*"((?:[^"\\]|\\.)*)"/);
     if (!match) continue;
-    const [, key, value] = match;
+    const [, key, rawValue] = match;
+    const value = unescapeTomlString(rawValue);
     if (key === "address" && !current) {
       current = { address: value };
     } else if (key === "alias" && current) {

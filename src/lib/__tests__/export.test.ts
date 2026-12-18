@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StreamData } from "@/src/lib/sorostream";
-import { buildWalletStreamsCsv, calculateStreamedStroops } from "@/src/lib/export";
+import { buildWalletStreamsCsv, calculateStreamedStroops, toCSV } from "@/src/lib/export";
 
 function makeStream(overrides: Partial<StreamData> = {}): StreamData {
   return {
@@ -62,5 +62,47 @@ describe("buildWalletStreamsCsv", () => {
     expect(csv).toContain('"1"');
     expect(csv).toContain('"1.0000000 USDC/sec"');
     expect(csv).toContain('"20.0000000 USDC"');
+  });
+
+  it("matches walletAddress exactly rather than by 5-char prefix", () => {
+    const walletStreams = [
+      makeStream({
+        id: "1",
+        sender: "GAAAAA_TARGET_WALLET",
+        recipient: "GBBBBB_RECEIVER",
+      }),
+      makeStream({
+        id: "2",
+        sender: "GAAAAA_DIFFERENT_WALLET",
+        recipient: "GCCCCCC_OTHER",
+      }),
+    ];
+
+    const { csv, rowCount } = buildWalletStreamsCsv(
+      walletStreams,
+      "GAAAAA_TARGET_WALLET",
+      Date.parse("2026-08-26T11:30:00.000Z"),
+    );
+
+    expect(rowCount).toBe(1);
+    expect(csv).toContain('"GAAAAA_TARGET_WALLET"');
+    expect(csv).not.toContain('"GAAAAA_DIFFERENT_WALLET"');
+  });
+});
+
+describe("toCSV", () => {
+  it("escapes CSV cells with quotes", () => {
+    const csv = toCSV([
+      {
+        timestamp: "2026-08-26T11:00:00.000Z",
+        type: "withdrawal",
+        amount: "10000000",
+        txHash: 'tx,"quoted"',
+      },
+    ]);
+
+    const lines = csv.split("\n");
+    expect(lines[0]).toBe("date,type,amount,token,transaction_id");
+    expect(lines[1]).toContain('"withdrawal","1.00","USDC","tx,""quoted"""');
   });
 });
