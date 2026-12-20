@@ -83,7 +83,7 @@ export function isWebUsbSupported(): boolean {
  * transport. Reuses an already-authorised device when possible so the browser
  * device picker is only shown on first use.
  */
-async function withLedgerStellarApp<T>(
+export async function withLedgerStellarApp<T>(
   fn: (app: import("@ledgerhq/hw-app-str").default) => Promise<T>,
 ): Promise<T> {
   const { default: TransportWebUSB } = await import("@ledgerhq/hw-transport-webusb");
