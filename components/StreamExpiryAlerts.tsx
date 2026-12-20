@@ -6,9 +6,11 @@ import type { StreamData } from "@/src/lib/sorostream";
 
 interface StreamExpiryAlertsProps {
   streams: StreamData[];
-  /** The wallet address of the current user (to identify received streams). */
+  /** The wallet address of the current user (to identify received and sent streams). */
   currentAddress: string;
 }
+
+type StreamAlertRole = "recipient" | "sender";
 
 const DISMISS_KEY = "sorostream-expiry-dismissed";
 
@@ -46,13 +48,13 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
   const alerts = useMemo(() => {
     return streams
       .filter((s) => {
-        // Only received (not sent) streams for this user
-        if (s.recipient !== currentAddress) return false;
+        // Include streams where the current user is either the recipient or the sender
+        if (s.recipient !== currentAddress && s.sender !== currentAddress) return false;
         // Only active streams
         if (s.status !== "Active") return false;
         const endMs = new Date(s.endTime).getTime();
-        // Don't show already expired streams
-        if (endMs <= now) return false;
+        // Don't show invalid or already expired streams
+        if (Number.isNaN(endMs) || endMs <= now) return false;
         // Only streams expiring within 24h
         return endMs - now <= TWENTY_FOUR_HOURS_MS;
       })
@@ -63,6 +65,7 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
         const isUrgent = msLeft <= ONE_HOUR_MS;
         const minutesLeft = Math.floor(msLeft / 60_000);
         const hoursLeft = Math.floor(msLeft / ONE_HOUR_MS);
+        const role: StreamAlertRole = s.recipient === currentAddress ? "recipient" : "sender";
 
         let timeLabel: string;
         if (minutesLeft < 60) {
@@ -71,7 +74,7 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
           timeLabel = `${hoursLeft} hour${hoursLeft !== 1 ? "s" : ""}`;
         }
 
-        return { stream: s, isUrgent, timeLabel };
+        return { stream: s, isUrgent, timeLabel, role };
       })
       .sort((a, b) => {
         const aEnd = new Date(a.stream.endTime).getTime();
@@ -94,10 +97,15 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
 
   return (
     <div className="mb-6 space-y-2" role="region" aria-label="Stream expiry alerts">
-      {alerts.map(({ stream, isUrgent, timeLabel }) => (
+      {alerts.map(({ stream, isUrgent, timeLabel, role }) => {
+        const isSender = role === "sender";
+        const counterparty = isSender ? stream.recipient : stream.sender;
+
+        return (
         <div
           key={stream.id}
           role="alert"
+          data-role={role}
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl px-4 py-3 border ${
             isUrgent
               ? "bg-red-900/40 border-red-700 text-red-200"
@@ -149,11 +157,12 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
                 <span className="font-bold">{timeLabel}</span>
               </p>
               <p className="text-xs opacity-80 mt-0.5 truncate">
-                From{" "}
+                {isSender ? "Sending to " : "From "}
                 <span className="font-mono">
-                  {stream.sender.slice(0, 6)}…{stream.sender.slice(-4)}
+                  {counterparty.slice(0, 6)}…{counterparty.slice(-4)}
                 </span>{" "}
                 · {(stream.deposit / 10_000_000).toFixed(2)} {stream.token}
+                {isSender ? " · Extend or top up before it ends" : ""}
               </p>
             </div>
           </div>
@@ -167,21 +176,39 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
                   : "bg-amber-600 hover:bg-amber-700 text-white focus-visible:ring-amber-400"
               }`}
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              Claim Now
+              {isSender ? (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              ) : (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              )}
+              {isSender ? "Top Up / Extend" : "Claim Now"}
             </Link>
             <button
               onClick={() => dismiss(stream.id)}
@@ -210,7 +237,8 @@ export default function StreamExpiryAlerts({ streams, currentAddress }: StreamEx
             </button>
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
