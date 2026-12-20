@@ -85,4 +85,47 @@ describe("ThemeProvider", () => {
       expect(localStorage.getItem("sorostream_theme")).toBeNull();
     });
   });
+
+  it("ignores cross-tab storage events for unrelated keys (#1125)", async () => {
+    installMatchMedia(false);
+
+    render(
+      <ThemeProvider>
+        <ThemeConsumer />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("theme")).toHaveTextContent("light");
+      expect(screen.getByTestId("system")).toHaveTextContent("true");
+    });
+
+    // Dispatch a storage event for an unrelated key carrying a valid theme value.
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "sorostream-network",
+        newValue: "dark",
+      }),
+    );
+
+    expect(screen.getByTestId("theme")).toHaveTextContent("light");
+    expect(screen.getByTestId("system")).toHaveTextContent("true");
+
+    // Also verify when an explicit user override is active.
+    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("theme")).toHaveTextContent("dark");
+      expect(screen.getByTestId("system")).toHaveTextContent("false");
+    });
+
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "sorostream-network",
+        newValue: "light",
+      }),
+    );
+
+    expect(screen.getByTestId("theme")).toHaveTextContent("dark");
+    expect(screen.getByTestId("system")).toHaveTextContent("false");
+  });
 });
