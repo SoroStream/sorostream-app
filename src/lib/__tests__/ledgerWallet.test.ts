@@ -33,7 +33,7 @@ vi.mock("@ledgerhq/hw-app-str", () => ({
   default: StrMock,
 }));
 
-import { ledgerAdapter, LEDGER_STELLAR_PATH } from "@/src/lib/wallets";
+import { ledgerAdapter, LEDGER_STELLAR_PATH, withLedgerStellarApp } from "@/src/lib/wallets";
 
 function buildXdr() {
   const tx = new TransactionBuilder(new Account(keypair.publicKey(), "1"), {
@@ -108,5 +108,24 @@ describe("ledgerAdapter", () => {
 
     await expect(ledgerAdapter.getPublicKey()).rejects.toThrow("Locked device");
     expect(transport.close).toHaveBeenCalled();
+  });
+
+  it("withLedgerStellarApp always closes WebUSB transport once and propagates the original error when fn throws (#1129)", async () => {
+    const asyncBoom = new Error("User rejected transaction on device");
+    const failingAsyncFn = vi.fn().mockRejectedValue(asyncBoom);
+
+    await expect(withLedgerStellarApp(failingAsyncFn)).rejects.toBe(asyncBoom);
+    expect(failingAsyncFn).toHaveBeenCalledTimes(1);
+    expect(transport.close).toHaveBeenCalledTimes(1);
+
+    transport.close.mockClear();
+    const syncBoom = new TypeError("Unexpected synchronous failure");
+    const failingSyncFn = vi.fn(() => {
+      throw syncBoom;
+    });
+
+    await expect(withLedgerStellarApp(failingSyncFn)).rejects.toBe(syncBoom);
+    expect(failingSyncFn).toHaveBeenCalledTimes(1);
+    expect(transport.close).toHaveBeenCalledTimes(1);
   });
 });
