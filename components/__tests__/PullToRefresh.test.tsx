@@ -92,4 +92,33 @@ describe("PullToRefresh", () => {
     expect(onRefresh).not.toHaveBeenCalled();
     expect(shell).toContainElement(list);
   });
+
+  it("resets pullDistance to 0 immediately when swipe direction reverses mid-gesture", () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PullToRefresh onRefresh={onRefresh}>
+        <div>Stream List Content</div>
+      </PullToRefresh>
+    );
+
+    const container = screen.getByTestId("pull-to-refresh-container");
+    const indicator = screen.getByTestId("pull-to-refresh-indicator");
+
+    // Pull down past the 60px threshold (diff = 160 -> damped pullDistance = 80px)
+    fireEvent.touchStart(container, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(container, { touches: [{ clientY: 260 }] });
+
+    expect(indicator).toHaveStyle({ height: "80px", opacity: "1" });
+    expect(screen.getByText("Release to refresh")).toBeInTheDocument();
+
+    // Reverse swipe upward past the start point (diff = -20 < 0) before touchend
+    fireEvent.touchMove(container, { touches: [{ clientY: 80 }] });
+
+    expect(indicator).toHaveStyle({ height: "0px", opacity: "0" });
+    expect(screen.queryByText("Release to refresh")).not.toBeInTheDocument();
+
+    // Releasing after reversal must not trigger a refresh
+    fireEvent.touchEnd(container);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
 });
