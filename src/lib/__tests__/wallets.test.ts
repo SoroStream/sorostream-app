@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   freighterAdapter,
+  isWebUsbSupported,
   lobstrAdapter,
   ServerKeypairAdapter,
 } from "../wallets";
@@ -57,5 +58,29 @@ describe("ServerKeypairAdapter", () => {
     await expect(adapter.isAvailable()).resolves.toBe(false);
     await expect(adapter.getPublicKey()).rejects.toThrow(/adapter disconnected/i);
     await expect(adapter.signTransaction("AAAA")).rejects.toThrow(/adapter disconnected/i);
+  });
+});
+
+describe("isWebUsbSupported (#1128)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("returns false without throwing when navigator exists without a usb property", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 Firefox/130.0" });
+    expect(isWebUsbSupported()).toBe(false);
+  });
+
+  it("returns false when navigator.usb is explicitly undefined or null", () => {
+    vi.stubGlobal("navigator", { usb: undefined });
+    expect(isWebUsbSupported()).toBe(false);
+
+    vi.stubGlobal("navigator", { usb: null });
+    expect(isWebUsbSupported()).toBe(false);
+  });
+
+  it("returns true when navigator.usb is present", () => {
+    vi.stubGlobal("navigator", { usb: {} });
+    expect(isWebUsbSupported()).toBe(true);
   });
 });
