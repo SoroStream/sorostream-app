@@ -33,7 +33,13 @@ export default function InstallPrompt() {
     (window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true);
 
-  // Track visit count (increments once per session)
+  /**
+   * Track cumulative visits in localStorage (`sorostream_visit_count`), which
+   * persists across tab/browser closes, while using sessionStorage
+   * (`sorostream_session_counted`) as a per-tab guard. Closing and reopening
+   * the browser clears sessionStorage (allowing the next visit to increment the
+   * cumulative count) without double-counting remounts within a single session.
+   */
   useEffect(() => {
     if (typeof window === "undefined" || isStandalone) return;
 
