@@ -199,6 +199,35 @@ describe('ToastProvider — upsertPersistentToast with action', () => {
     expect(secondClick).toHaveBeenCalledTimes(1);
     expect(firstClick).not.toHaveBeenCalled();
   });
+
+  it('preserves existing action button and click handler when a subsequent update omits action (#1126)', () => {
+    renderToasts();
+    const onUndo = vi.fn();
+
+    act(() => {
+      controls.upsert('key-preserve-action-1126', 'Step 1: preparing stream…', 'info', {
+        label: 'Undo',
+        onClick: onUndo,
+      });
+    });
+
+    expect(screen.getByText('Step 1: preparing stream…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    // Update with only a new message (action parameter omitted).
+    act(() => {
+      controls.upsert('key-preserve-action-1126', 'Step 2: broadcasting stream…');
+    });
+
+    expect(screen.queryByText('Step 1: preparing stream…')).not.toBeInTheDocument();
+    expect(screen.getByText('Step 2: broadcasting stream…')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    const preservedBtn = screen.getByRole('button', { name: 'Undo' });
+    expect(preservedBtn).toBeInTheDocument();
+    fireEvent.click(preservedBtn);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ToastProvider — upsertPersistentToast action preservation (#1126)', () => {
