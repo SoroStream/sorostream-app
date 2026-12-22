@@ -47,6 +47,11 @@ export interface UsePriceFeedOptions {
 export interface PriceFeedResult {
   price: number | null;
   loading: boolean;
+  /**
+   * The most recent fetch failure, or `null` when the last fetch succeeded
+   * (or no fetch has settled yet). Cleared on the next successful fetch.
+   */
+  error: Error | null;
 }
 
 /**
@@ -55,8 +60,13 @@ export interface PriceFeedResult {
  * @param fetchFn - Async function that resolves to a price (`number`) or
  *   `null` when the source is unavailable.
  * @param options - Optional polling interval and extra dependencies.
- * @returns `{ price, loading }` — `loading` is `true` only until the first
- *   fetch completes, regardless of whether a price was obtained.
+ * @returns `{ price, loading, error }` — `loading` is `true` only until the
+ *   first fetch settles (success or failure). Callers can therefore
+ *   distinguish three states:
+ *     - still loading: `loading === true`
+ *     - source returned null legitimately: `loading === false`,
+ *       `error === null`, `price === null`
+ *     - fetch failed: `loading === false`, `error !== null`
  */
 export function usePriceFeed(
   fetchFn: () => Promise<number | null>,
@@ -66,6 +76,7 @@ export function usePriceFeed(
 
   const [price, setPrice] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,11 +86,18 @@ export function usePriceFeed(
         const p = await fetchFn();
         if (!cancelled) {
           setPrice(p);
+          setError(null);
           setLoading(false);
         }
-      } catch {
-        // Swallow fetch errors: leave price/loading at their current
-        // values rather than throwing out of a fire-and-forget call.
+      } catch (err) {
+        // Record the failure so callers can distinguish it from a
+        // legitimately null price or a still-loading feed. Leave `price`
+        // at its current value rather than throwing out of a
+        // fire-and-forget call.
+        if (!cancelled) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+          setLoading(false);
+        }
       }
     }
 
@@ -103,5 +121,5 @@ export function usePriceFeed(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  return { price, loading };
+  return { price, loading, error };
 }

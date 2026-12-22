@@ -29,6 +29,27 @@ import {
 const HOUR_MS = 60 * 60 * 1000;
 const NOTIFIED_EXPIRY_PREFIX = "sorostream_notified_";
 const NOTIFIED_CLAIMABLE_PREFIX = "sorostream_notified_claimable_";
+const STROOPS_PER_TOKEN = 10_000_000n;
+
+/**
+ * Convert a configured claimable threshold into integer stroops without going
+ * through a lossy Number multiplication.
+ *
+ * Thresholds are expressed in whole tokens (7-decimal precision), so the
+ * decimal string is parsed directly into a BigInt. Legacy configs that used a
+ * raw-unit threshold above 100_000 are treated as stroops, matching the
+ * previous `threshold > 100_000 && claimableRaw >= threshold` branch.
+ */
+function thresholdToStroops(threshold: number): bigint {
+  if (!Number.isFinite(threshold) || threshold <= 0) return 0n;
+  if (threshold > 100_000) {
+    return BigInt(Math.trunc(threshold));
+  }
+  const [wholePart, fracPart = ""] = threshold.toString().split(".");
+  const whole = BigInt(wholePart || "0");
+  const frac = BigInt((fracPart + "0000000").slice(0, 7));
+  return whole * STROOPS_PER_TOKEN + frac;
+}
 
 function removeLocalStorageKeys(predicate: (key: string) => boolean): void {
   const keysToRemove: string[] = [];
@@ -174,10 +195,9 @@ export async function checkStreamNotifications(providedStreams?: StreamData[]): 
     if (allowClaimable) {
       const threshold =
         streamPref.claimableThreshold ?? prefs.events.claimableThreshold ?? 100;
-      const claimableRaw = Number(claimableNow(stream));
-      const claimableTokens = claimableRaw / 10_000_000;
-      const isCrossed =
-        claimableTokens >= threshold || (threshold > 100_000 && claimableRaw >= threshold);
+      const claimableRaw = claimableNow(stream);
+      const thresholdStroops = thresholdToStroops(threshold);
+      const isCrossed = claimableRaw >= thresholdStroops;
 
       const keyClaimable = `sorostream_notified_claimable_${stream.id}_${threshold}`;
 

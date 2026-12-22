@@ -5,8 +5,11 @@
  * Usage:
  *   const data = await rpcFetch(() => sorobanRpc.getContractData(...));
  *
- * - Detects HTTP 429 responses (or errors whose message contains "429" or
- *   "rate limit" / "rate-limit").
+ * - Detects HTTP 429 responses and structured RPC rate-limit errors
+ *   (JSON-RPC error codes 429 / -32029, or errors explicitly tagged with a
+ *   rate-limit marker). Arbitrary error messages are never pattern-matched,
+ *   so business-logic errors that merely mention "rate limit" are surfaced
+ *   immediately instead of being retried.
  * - Shows a non-blocking "Rate limited — retrying in Xs" toast that
  *   counts down in real time.
  * - Retries with exponential backoff (2, 4, 8 … up to 60 seconds).
@@ -22,13 +25,61 @@ function backoffMs(attempt: number): number {
   return Math.min(BASE_DELAY_MS * 2 ** attempt, MAX_DELAY_MS);
 }
 
-/** Returns true when an error looks like a 429 / rate-limit response. */
+/** JSON-RPC error codes that unambiguously indicate rate limiting. */
+const RATE_LIMIT_RPC_CODES = new Set<number>([429, -32029]);
+
+/** Marker values accepted on an error's `type` / `code` / `kind` field. */
+const RATE_LIMIT_MARKERS = new Set<string>(["rate_limit", "rate-limit", "rateLimit"]);
+
+function isRateLimitMarker(value: unknown): boolean {
+  return typeof value === "string" && RATE_LIMIT_MARKERS.has(value);
+}
+
+/**
+ * Returns true when an error is a genuine RPC rate-limit error.
+ *
+ * Recognised shapes:
+ *  - `Response`-like objects with a numeric `status === 429`.
+ *  - JSON-RPC error objects (`{ error: { code } }` or `{ code }`) whose code
+ *    is 429 or -32029.
+ *  - Errors explicitly tagged with a rate-limit marker on `type`, `code`,
+ *    `kind`, or `name` (e.g. `{ type: "rate_limit" }`).
+ *
+ * Arbitrary error messages are intentionally NOT inspected, so unrelated
+ * application errors that happen to contain "rate limit" are not retried.
+ */
 function isRateLimitError(err: unknown): boolean {
-  if (err instanceof Response || (err && typeof err === "object" && "status" in err)) {
-    return (err as { status: number }).status === 429;
+  if (err instanceof Response) {
+    return err.status === 429;
   }
-  const msg = err instanceof Error ? err.message : String(err);
-  return /429|rate.?limit/i.test(msg);
+  if (!err || typeof err !== "object") {
+    return false;
+  }
+
+  const candidate = err as Record<string, unknown>;
+
+  if (typeof candidate.status === "number") {
+    return candidate.status === 429;
+  }
+
+  if (typeof candidate.code === "number" && RATE_LIMIT_RPC_CODES.has(candidate.code)) {
+    return true;
+  }
+
+  const nestedError = candidate.error;
+  if (nestedError && typeof nestedError === "object") {
+    const nestedCode = (nestedError as Record<string, unknown>).code;
+    if (typeof nestedCode === "number" && RATE_LIMIT_RPC_CODES.has(nestedCode)) {
+      return true;
+    }
+  }
+
+  return (
+    isRateLimitMarker(candidate.type) ||
+    isRateLimitMarker(candidate.code) ||
+    isRateLimitMarker(candidate.kind) ||
+    isRateLimitMarker(candidate.name)
+  );
 }
 
 /** Build a standard AbortError, preserving any Error reason on the signal. */
