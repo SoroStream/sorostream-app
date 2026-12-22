@@ -9,7 +9,10 @@ interface ThemeContextValue {
   theme: Theme;
   /** True when the user has not made an explicit choice and we follow the OS. */
   isSystem: boolean;
-  /** Toggle between dark and light (sets an explicit user override). */
+  /**
+   * Cycle to the next theme (sets an explicit user override).
+   * Order: light → dark → high-contrast → light.
+   */
   toggle: () => void;
   /** Explicitly set a theme (user override, persisted to localStorage). */
   setTheme: (theme: Theme) => void;
@@ -127,9 +130,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(next);
   };
 
-  /** Toggle the header control between dark and light modes. */
+  /**
+   * Cycle the header control through all themes: light → dark → high-contrast → light.
+   * Toggling from `high-contrast` intentionally returns to `light` rather than `dark`.
+   */
   const toggle = () => {
-    setTheme(theme === "light" ? "dark" : "light");
+    const next: Theme =
+      theme === "light" ? "dark" : theme === "dark" ? "high-contrast" : "light";
+    setTheme(next);
   };
 
   const useSystemTheme = () => {

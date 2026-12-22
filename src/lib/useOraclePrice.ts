@@ -9,7 +9,6 @@
  * The mount/fetch/cancelled-flag/cleanup boilerplate is shared with
  * useXlmPrice via usePriceFeed (issue #893).
  */
-import { useEffect, useState } from "react";
 import { getOraclePrice } from "./sorostream";
 import { usePriceFeed } from "./usePriceFeed";
 
@@ -17,34 +16,12 @@ import { usePriceFeed } from "./usePriceFeed";
  * Fetch the on-chain oracle price for a token.
  *
  * @param {string} token - Token symbol or contract ID to price.
- * @returns {{ price: number | null; loading: boolean }} Latest price (`null` if unavailable) and loading flag.
+ * @returns {{ price: number | null; loading: boolean; error: Error | null }} Latest price (`null` if unavailable), loading flag, and the last fetch error (if any).
  */
-export function useOraclePrice(token: string): { price: number | null; loading: boolean } {
-  const [price, setPrice] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    // Reset to a loading state immediately so callers never see a stale price
-    // from the previous token while the new fetch is in-flight.
-    setPrice(null);
-    setLoading(true);
-
-    async function refresh() {
-      const p = await getOraclePrice(token);
-      if (!cancelled) {
-        setPrice(p);
-        setLoading(false);
-      }
-    }
-
-    void refresh();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
-
-  return { price, loading };
+export function useOraclePrice(token: string): {
+  price: number | null;
+  loading: boolean;
+  error: Error | null;
+} {
+  return usePriceFeed(() => getOraclePrice(token), { deps: [token] });
 }

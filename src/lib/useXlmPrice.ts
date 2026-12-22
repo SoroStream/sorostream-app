@@ -29,8 +29,8 @@
  *
  *  - Stale-price tracking: XlmPriceContext exposes `stale` and `rateLimited`
  *    flags so the UI can distinguish "price unknown" from "price held over from
- *    a previous successful fetch". This hook only surfaces `price` and
- *    `loading`, hiding that distinction.
+ *    a previous successful fetch". This hook surfaces `price`, `loading` and
+ *    `error`, but not the stale/rate-limited distinction.
  *
  *  - Manual refresh: XlmPriceContext's `refresh()` lets a consumer force an
  *    immediate re-fetch (e.g. before confirming a large transaction) without
@@ -42,15 +42,16 @@
  * genuinely absent from the component's render context.
  */
 import { getXlmUsdPrice } from "./xlmPrice";
-import { usePriceFeed } from "./usePriceFeed";
+import { usePriceFeed, type PriceFeedResult } from "./usePriceFeed";
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1_000;
 
 /**
  * Fetch the XLM/USD price and refresh it every 5 minutes.
  *
- * @returns {{ price: number | null; loading: boolean }} Latest price (`null` if unavailable) and loading flag.
+ * @returns {PriceFeedResult} Latest price (`null` if unavailable), loading flag,
+ *   and the most recent fetch error (`null` when the last fetch succeeded).
  */
-export function useXlmPrice(): { price: number | null; loading: boolean } {
+export function useXlmPrice(): PriceFeedResult {
   return usePriceFeed(getXlmUsdPrice, { intervalMs: REFRESH_INTERVAL_MS });
 }
