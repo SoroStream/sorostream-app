@@ -13,7 +13,7 @@ interface ToastControls {
     msg: string,
     type?: 'success' | 'error' | 'info' | 'warning',
     action?: { label: string; onClick: () => void },
-  ) => void;
+  ) => number;
   remove: (id: number) => void;
 }
 
@@ -198,6 +198,46 @@ describe('ToastProvider — upsertPersistentToast with action', () => {
     fireEvent.click(retryBtn);
     expect(secondClick).toHaveBeenCalledTimes(1);
     expect(firstClick).not.toHaveBeenCalled();
+  });
+
+  it('removeToast clears only the removed persistent toast key while preserving other persistentMap entries (#1127)', () => {
+    renderToasts();
+
+    let idA = 0;
+    let idB = 0;
+    act(() => {
+      idA = controls.upsert('persistent-alpha', 'Alpha syncing…', 'info');
+      idB = controls.upsert('persistent-beta', 'Beta syncing…', 'warning');
+    });
+
+    expect(idA).not.toBe(idB);
+    expect(screen.getByText('Alpha syncing…')).toBeInTheDocument();
+    expect(screen.getByText('Beta syncing…')).toBeInTheDocument();
+
+    // Remove only the first persistent toast by its id.
+    act(() => {
+      controls.remove(idA);
+    });
+
+    expect(screen.queryByText('Alpha syncing…')).not.toBeInTheDocument();
+    expect(screen.getByText('Beta syncing…')).toBeInTheDocument();
+
+    // Updating the remaining key must reuse its existing id in-place.
+    let idBUpdated = 0;
+    act(() => {
+      idBUpdated = controls.upsert('persistent-beta', 'Beta still active', 'success');
+    });
+    expect(idBUpdated).toBe(idB);
+    expect(screen.getByText('Beta still active')).toBeInTheDocument();
+
+    // Re-upserting the removed key must allocate a fresh id because its map entry was deleted.
+    let idARecreated = 0;
+    act(() => {
+      idARecreated = controls.upsert('persistent-alpha', 'Alpha restarted', 'info');
+    });
+    expect(idARecreated).not.toBe(idA);
+    expect(screen.getByText('Alpha restarted')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
   });
 });
 
