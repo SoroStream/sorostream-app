@@ -216,6 +216,51 @@ describe("usePriceFeed (issue #893) — shared price-feed hook", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("clears the old interval and schedules a new one when intervalMs changes between renders", async () => {
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    const fetchFn = makeFetch(0.5);
+
+    const { rerender } = renderHook(
+      ({ intervalMs }: { intervalMs: number }) =>
+        usePriceFeed(fetchFn, { intervalMs }),
+      { initialProps: { intervalMs: 1_000 } },
+    );
+
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    // Confirm initial 1_000ms interval ticks once.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+      await Promise.resolve();
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+
+    // Change intervalMs to 5_000ms across renders.
+    rerender({ intervalMs: 5_000 });
+    await act(async () => { await Promise.resolve(); });
+
+    // Old interval must have been cleared and an immediate refresh triggered.
+    expect(clearIntervalSpy).toHaveBeenCalled();
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+
+    // Advancing by 4_000ms (4x the old 1_000ms interval) must NOT trigger any fetches.
+    await act(async () => {
+      vi.advanceTimersByTime(4_000);
+      await Promise.resolve();
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+
+    // Advancing the remaining 1_000ms reaches 5_000ms and triggers the new interval.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+      await Promise.resolve();
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+
+    clearIntervalSpy.mockRestore();
+  });
+
   // -------------------------------------------------------------------------
   // Dependency-driven re-fetch
   // -------------------------------------------------------------------------
