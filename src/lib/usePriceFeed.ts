@@ -119,7 +119,7 @@ export function usePriceFeed(
     // use the `deps` option. Including an inline arrow function here would
     // cause an infinite re-fetch loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [intervalMs, ...deps]);
 
   return { price, loading, error };
 }

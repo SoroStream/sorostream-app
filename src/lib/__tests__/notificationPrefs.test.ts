@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   getStreamNotificationPref,
   setStreamNotificationPref,
+  normalizeExpiryThresholdHours,
+  MAX_EXPIRY_THRESHOLD_HOURS,
 } from "../notificationPrefs";
 
 describe("setStreamNotificationPref", () => {
@@ -65,5 +67,35 @@ describe("setStreamNotificationPref", () => {
       notifyExpiry24h: false,
       expiryThresholdsHours: [48],
     });
+  });
+});
+
+describe("normalizeExpiryThresholdHours", () => {
+  it("drops 0, keeps exactly MAX_EXPIRY_THRESHOLD_HOURS, and drops one hour beyond the maximum", () => {
+    expect(MAX_EXPIRY_THRESHOLD_HOURS).toBe(24 * 365);
+
+    const result = normalizeExpiryThresholdHours([
+      0,
+      MAX_EXPIRY_THRESHOLD_HOURS,
+      MAX_EXPIRY_THRESHOLD_HOURS + 1,
+    ]);
+
+    expect(result).toEqual([MAX_EXPIRY_THRESHOLD_HOURS]);
+  });
+
+  it("drops negative and non-finite values while deduplicating and sorting widest-first", () => {
+    const result = normalizeExpiryThresholdHours([
+      -1,
+      0,
+      1,
+      24,
+      24,
+      MAX_EXPIRY_THRESHOLD_HOURS,
+      MAX_EXPIRY_THRESHOLD_HOURS + 1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]);
+
+    expect(result).toEqual([MAX_EXPIRY_THRESHOLD_HOURS, 24, 1]);
   });
 });
