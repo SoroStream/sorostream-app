@@ -44,6 +44,7 @@ vi.mock("@/src/lib/totp", () => ({
   /**
    * validateTOTP checks format only (any 6-digit string).
    */
+  isValidTOTPFormat: vi.fn((token: string) => /^\d{6}$/.test(token)),
   validateTOTP: vi.fn((_secret: string, token: string) => /^\d{6}$/.test(token)),
   /**
    * verifyTOTP returns true for any 6-digit string EXCEPT "000000".
