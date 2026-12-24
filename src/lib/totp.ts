@@ -9,6 +9,8 @@
  * `generateTOTPURI` is the older positional wrapper kept for existing callers.
  */
 
+import { generateHOTPSync } from "./totpSync";
+
 /** Base32 alphabet used by TOTP secrets — no padding characters. */
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -255,15 +257,40 @@ export async function generateTOTP(
 }
 
 /**
- * Validate a user-entered code's *format* only (6 digits). This does not
- * check the code against the secret — use `verifyTOTP` for that.
+ * Validate a user-entered code's *format* only (6 digits).
+ */
+export function isValidTOTPFormat(token: string): boolean {
+  return /^\d{6}$/.test(token);
+}
+
+/**
+ * Synchronously validate a 6-digit TOTP `token` against `secret` within
+ * `±window` 30-second time steps around `timestamp` per RFC 6238 (#996).
  */
 export function validateTOTP(
   secret: string,
   token: string,
-  window: number = 1
+  window: number = 1,
+  timestamp: number = Date.now(),
 ): boolean {
-  return /^\d{6}$/.test(token);
+  if (!Number.isInteger(window) || window < 0) {
+    throw new RangeError("TOTP window must be a non-negative integer.");
+  }
+  const keyBytes = base32ToBytes(secret);
+  if (!isValidTOTPFormat(token)) return false;
+
+  const counter = Math.floor(timestamp / 1000 / TOTP_DEFAULT_PERIOD_SECONDS);
+  for (let errorWindow = -window; errorWindow <= window; errorWindow++) {
+    const step = counter + errorWindow;
+    if (step < 0) continue;
+    const candidate = generateHOTPSync(keyBytes, step, TOTP_DEFAULT_DIGITS);
+    let diff = 0;
+    for (let i = 0; i < TOTP_DEFAULT_DIGITS; i++) {
+      diff |= candidate.charCodeAt(i) ^ token.charCodeAt(i);
+    }
+    if (diff === 0) return true;
+  }
+  return false;
 }
 
 /**

@@ -28,6 +28,7 @@ vi.mock('@/src/lib/totp', () => ({
   generateSecret: vi.fn(() => `SECRET${++secretCounter}`),
   generateTOTPURI: vi.fn((s: string, a: string) => `otpauth://totp/SoroStream:${a}?secret=${s}`),
   generateRecoveryCodes: vi.fn(() => ['AABB1122', 'CCDD3344']),
+  isValidTOTPFormat: vi.fn((code: string) => /^\d{6}$/.test(code)),
   validateTOTP: vi.fn((_s: string, code: string) => /^\d{6}$/.test(code)),
   verifyTOTP: vi.fn((_s: string, code: string) =>
     Promise.resolve(/^\d{6}$/.test(code) && code !== '000000'),
