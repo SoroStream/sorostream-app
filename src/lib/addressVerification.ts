@@ -14,6 +14,7 @@
 
 import { StrKey } from "@stellar/stellar-sdk";
 import { invalidateFederationCache, isLookupAborted, LookupAbortedError, resolveFederationName } from "./federation";
+import type { Network } from "./network";
 import { invalidateTomlDisplayName } from "./stellarToml";
 
 export type VerificationStatus = "pending" | "verified" | "active" | "unverified";
@@ -32,18 +33,46 @@ const HORIZON_URL = process.env.NEXT_PUBLIC_RPC_URL
   ? process.env.NEXT_PUBLIC_RPC_URL.replace("/rpc/v1", "")
   : "https://horizon-testnet.stellar.org";
 
-// Cache verification results in sessionStorage
+// Cache verification results in sessionStorage, scoped by active Stellar network (#1084)
 const VERIFICATION_CACHE_PREFIX = "sorostream-addr-verify-";
+const NETWORK_STORAGE_KEY = "sorostream-network";
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const VERIFICATION_TIMEOUT_MS = 10_000;
 
 /**
- * Read verification result from cache if still valid.
+ * Resolve the active Stellar network for verification cache scoping (#1084).
+ * Matches `NetworkProvider` precedence: explicit option → localStorage → env → "testnet".
  */
-function readVerificationCache(address: string): AddressVerification | null {
+export function resolveVerificationNetwork(network?: Network): Network {
+  if (network === "testnet" || network === "mainnet") return network;
+  if (typeof localStorage !== "undefined") {
+    try {
+      const saved = localStorage.getItem(NETWORK_STORAGE_KEY);
+      if (saved === "testnet" || saved === "mainnet") return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  const env = process.env.NEXT_PUBLIC_STELLAR_NETWORK;
+  if (env === "testnet" || env === "mainnet") return env;
+  return "testnet";
+}
+
+/** Build the network-scoped sessionStorage key for an address verification entry. */
+export function getVerificationCacheKey(
+  address: string,
+  network: Network = resolveVerificationNetwork(),
+): string {
+  return `${VERIFICATION_CACHE_PREFIX}${network}-${address}`;
+}
+
+/**
+ * Read verification result from cache if still valid for the target network.
+ */
+function readVerificationCache(address: string, network: Network): AddressVerification | null {
   if (typeof sessionStorage === "undefined") return null;
   try {
-    const key = VERIFICATION_CACHE_PREFIX + address;
+    const key = `${VERIFICATION_CACHE_PREFIX}${network}-${address}`;
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const cached = JSON.parse(raw) as AddressVerification;
@@ -60,10 +89,10 @@ function readVerificationCache(address: string): AddressVerification | null {
 /**
  * Write verification result to cache.
  */
-function writeVerificationCache(verification: AddressVerification): void {
+function writeVerificationCache(verification: AddressVerification, network: Network): void {
   if (typeof sessionStorage === "undefined") return;
   try {
-    const key = VERIFICATION_CACHE_PREFIX + verification.address;
+    const key = `${VERIFICATION_CACHE_PREFIX}${network}-${verification.address}`;
     sessionStorage.setItem(key, JSON.stringify(verification));
   } catch {
     // Ignore quota errors
@@ -115,6 +144,9 @@ export interface VerifyAddressOptions {
    * federation HTTP hop underneath it (issue #724). An aborted verification
    * does not cache anything and rejects with [`LookupAbortedError`]. */
   signal?: AbortSignal;
+  /** Stellar network to scope the verification cache entry to (issue #1084).
+   * Defaults to the active selection in localStorage / env (`"testnet"`). */
+  network?: Network;
   /** Called when the verification completes. Returning `false` — the user has
    * already moved on to another address (issue #723) — discards this result:
    * it is neither written to the verification cache nor applied by callers
@@ -167,8 +199,10 @@ async function verifyAddressUnbounded(
   address: string,
   options: VerifyAddressOptions = {},
 ): Promise<AddressVerification> {
-  // Return cached result if available
-  const cached = readVerificationCache(address);
+  const activeNetwork = resolveVerificationNetwork(options.network);
+
+  // Return cached result if available for the active network (#1084)
+  const cached = readVerificationCache(address, activeNetwork);
   if (cached) return cached;
 
   // An already-aborted signal means the triggering component is gone (issue #724).
@@ -253,7 +287,10 @@ async function verifyAddressUnbounded(
   // The result describes the wrong target, so it must not poison the 5-minute
   // verification cache — and callers guard on `isCurrentTarget` (or the
   // result's address) before applying it.
-  if (options.isCurrentTarget?.() === false) {
+  if (
+    options.isCurrentTarget?.() === false ||
+    (options.network === undefined && resolveVerificationNetwork() !== activeNetwork)
+  ) {
     return verification;
   }
 
@@ -270,7 +307,7 @@ async function verifyAddressUnbounded(
     }
   }
 
-  writeVerificationCache(verification);
+  writeVerificationCache(verification, activeNetwork);
   return verification;
 }
 

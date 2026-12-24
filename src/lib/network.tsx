@@ -41,6 +41,10 @@ export function useNetwork() {
   return ctx;
 }
 
+export function useOptionalNetwork(): NetworkContextType | null {
+  return useContext(NetworkContext);
+}
+
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [network, setNetworkState] = useState<Network>("testnet");
 

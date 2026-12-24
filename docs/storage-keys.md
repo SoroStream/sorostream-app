@@ -26,7 +26,7 @@ address, …).
 | `sorostream_push_device` | `src/lib/pushSubscription.ts` | Registered push device record |
 | `sorostream_push_device_id` | `src/lib/pushSubscription.ts` | Push device id |
 | `sorostream_milestones_push_*` | `src/app/stream/[id]/page.tsx` | Per-stream milestone push opt-in |
-| `sorostream-network` | `src/lib/network.tsx` | Selected network (testnet/mainnet) |
+| `sorostream-network` | `src/lib/network.tsx`, `src/lib/addressVerification.ts` | Selected network (testnet/mainnet) |
 | `sorostream_theme` | `src/lib/theme.tsx` (also read by the inline script in `src/app/layout.tsx`) | Theme |
 | `theme` | `src/lib/theme.tsx`, `src/app/layout.tsx` | **Legacy**. Read once, migrated to `sorostream_theme`, removed |
 | `sorostream_wallet_connected` | `components/WalletConnect.tsx` | Whether to reconnect on load |
@@ -56,7 +56,7 @@ address, …).
 | `sorostream_stream_error_*` | `src/lib/errorPersist.ts` | Last load error per stream (capped at 50, oldest dropped) |
 | `sorostream-fed-*` | `src/lib/federation.ts` | Federation lookup cache, per address |
 | `sorostream-toml-*` | `src/lib/stellarToml.ts` | stellar.toml lookup cache, per address |
-| `sorostream-addr-verify-*` | `src/lib/addressVerification.ts` | Address verification cache |
+| `sorostream-addr-verify-*` | `src/lib/addressVerification.ts` | Address verification cache, per network and address |
 | `sorostream-deep-link` | `src/app/stream/[id]/page.tsx` | Stream URL to return to after connecting a wallet |
 | `sorostream-deep-link-count` | `src/app/stream/[id]/page.tsx` | Redirect counter for the above (loop guard) |
 | `sorostream-new-banner-shown` | `src/app/stream/[id]/page.tsx` | "Stream created" banner already shown this session |

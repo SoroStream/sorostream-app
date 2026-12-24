@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   verifyAddress,
@@ -12,10 +13,10 @@ vi.mock("@/src/lib/federation", () => ({
     err instanceof Error && err.name === "AbortError",
 }));
 
-const SLOW_ADDRESS = `G${"B".repeat(55)}`;
-const FAST_ADDRESS = `G${"C".repeat(55)}`;
+const SLOW_ADDRESS = Keypair.random().publicKey();
+const FAST_ADDRESS = Keypair.random().publicKey();
 
-const VERIFY_PREFIX = "sorostream-addr-verify-";
+const VERIFY_PREFIX = "sorostream-addr-verify-testnet-";
 
 interface Deferred<T> {
   promise: Promise<T>;

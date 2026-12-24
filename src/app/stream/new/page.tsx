@@ -25,6 +25,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useTranslations } from "@/src/lib/i18n";
 import { trackEvent } from "@/src/lib/analytics";
 import { verifyAddress, canCreateStream, type AddressVerification } from "@/src/lib/addressVerification";
+import { useOptionalNetwork } from "@/src/lib/network";
 import { sorostream, getFeeConfig, calcWithdrawBreakdown, validateMetadataUri, getCollateralConfig, checkIsNewSender, calcCollateral, getGasFeeEstimate, getStreamCapConfig, type GasFeeEstimate } from "@/src/lib/sorostream";
 import { getContacts, saveContact, isRecipientApproved, isWhitelistEnforced, type AddressBookContact } from "@/src/lib/addressBook";
 import { useWallet } from "@/src/context/WalletContext";
@@ -299,6 +300,8 @@ function NewStreamWizard() {
     };
   }, [step, amount]);
 
+  const networkCtx = useOptionalNetwork();
+  const activeNetwork = networkCtx?.network;
   // Address verification state
   const [addressVerification, setAddressVerification] = useState<AddressVerification | null>(null);
   const [verificationAcknowledged, setVerificationAcknowledged] = useState(false);
@@ -392,6 +395,7 @@ function NewStreamWizard() {
     verificationDebounceRef.current = setTimeout(async () => {
       try {
         const result = await verifyAddress(recipient, {
+          network: activeNetwork,
           signal: controller.signal,
           isCurrentTarget: () => recipientRef.current === recipient,
         });
@@ -421,7 +425,7 @@ function NewStreamWizard() {
       // (issue #724).
       controller.abort();
     };
-  }, [recipient]);
+  }, [recipient, activeNetwork]);
 
   // Auto-renewal settings
   const [autoRenew, setAutoRenew] = useState(false);
