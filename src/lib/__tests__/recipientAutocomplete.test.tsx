@@ -244,7 +244,8 @@ describe("RecipientAutocomplete — UI feedback states", () => {
     });
 
     // Now switch back to a plain G-address — UI should reset
-    rerender("GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN");
+    // A different address: the resolved one keeps its status (#1034).
+    rerender("GDDZFLD7ZQTSSDLWEMSD6UML2MTU4KKNCH765GZOVHAYKZNRJMWV4GMF");
     expect(screen.queryByText(/federation resolved/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/resolving federation/i)).not.toBeInTheDocument();
   });

@@ -304,6 +304,10 @@ describe("ChangelogModal — mark as read (localStorage persistence)", () => {
     mockFetchSuccess();
     render(<ChangelogModal open onClose={() => {}} />);
 
+    await screen.findByText(/^Version /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe("1.1.0");
     });
@@ -314,6 +318,8 @@ describe("ChangelogModal — mark as read (localStorage persistence)", () => {
     render(<ChangelogModal open onClose={vi.fn()} />);
 
     // Do NOT click close — just wait for the fetch to settle
+    await screen.findByText(/^Version /);
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe("1.1.0");
     });
@@ -348,6 +354,10 @@ describe("ChangelogModal — mark as read (localStorage persistence)", () => {
     mockFetchSuccess({ ...MOCK_CHANGELOG, version: "1.2.0" });
     render(<ChangelogModal open onClose={() => {}} />);
 
+    await screen.findByText(/^Version /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe("1.2.0");
     });
@@ -357,6 +367,10 @@ describe("ChangelogModal — mark as read (localStorage persistence)", () => {
     mockFetchSuccess();
     const { rerender } = render(<ChangelogModal open onClose={() => {}} />);
 
+    await screen.findByText(/^Version /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe("1.1.0");
     });
@@ -364,6 +378,10 @@ describe("ChangelogModal — mark as read (localStorage persistence)", () => {
     // Close and reopen
     rerender(<ChangelogModal open={false} onClose={() => {}} />);
     rerender(<ChangelogModal open onClose={() => {}} />);
+
+    await screen.findByText(/^Version /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
 
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe("1.1.0");

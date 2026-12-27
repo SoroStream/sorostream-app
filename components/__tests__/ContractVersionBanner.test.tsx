@@ -18,6 +18,7 @@ const mismatchOn = (deployedVersion: string): ContractVersionState => ({
   mismatch: true,
   expectedVersion: '1.0.0',
   deployedVersion,
+  refetch: async () => {},
 });
 
 const banner = () => screen.queryByText(/Update available/);
@@ -28,7 +29,7 @@ describe('ContractVersionBanner', () => {
   });
 
   it('is hidden when the versions match', () => {
-    versionState = { mismatch: false, expectedVersion: '1.0.0', deployedVersion: '1.0.0' };
+    versionState = { mismatch: false, expectedVersion: '1.0.0', deployedVersion: '1.0.0', refetch: async () => {} };
     render(<ContractVersionBanner />);
     expect(banner()).not.toBeInTheDocument();
   });

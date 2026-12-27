@@ -1,3 +1,4 @@
+import { StrKey } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyAddress } from "../addressVerification";
 import { invalidateTomlDisplayName, resolveTomlDisplayName } from "../stellarToml";
@@ -10,7 +11,7 @@ vi.mock("@/src/lib/federation", () => ({
     err instanceof Error && err.name === "AbortError",
 }));
 
-const ADDRESS = `G${"D".repeat(55)}`;
+const ADDRESS = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 3));
 const TOML_PREFIX = "sorostream-toml-";
 
 function response(status: number): Response {

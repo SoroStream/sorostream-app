@@ -11,8 +11,8 @@ import { registerVitals } from "../vitals";
  */
 
 describe("registerVitals", () => {
-  let sendBeaconSpy: ReturnType<typeof vi.spyOn>;
-  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  let sendBeaconSpy: any;
+  let fetchSpy: any;
 
   beforeEach(() => {
     // jsdom doesn't implement the Beacon API, so vi.spyOn has nothing to

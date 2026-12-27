@@ -1,3 +1,4 @@
+import { StrKey } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   verifyAddress,
@@ -12,8 +13,8 @@ vi.mock("@/src/lib/federation", () => ({
     err instanceof Error && err.name === "AbortError",
 }));
 
-const SLOW_ADDRESS = `G${"B".repeat(55)}`;
-const FAST_ADDRESS = `G${"C".repeat(55)}`;
+const SLOW_ADDRESS = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1));
+const FAST_ADDRESS = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2));
 
 const VERIFY_PREFIX = "sorostream-addr-verify-";
 
@@ -65,7 +66,7 @@ describe("addressVerification stale in-flight results (issue #723)", () => {
     // Caller semantics from the triggering form (stream/new/page.tsx): apply a
     // result only when it still describes the current target.
     let currentTarget = SLOW_ADDRESS;
-    let applied: AddressVerification | null = null;
+    let applied = null as AddressVerification | null;
     const isCurrentTarget = (address: string) => () => currentTarget === address;
 
     const slowRun = verifyAddress(SLOW_ADDRESS, {

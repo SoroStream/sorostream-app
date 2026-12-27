@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RateLimitProvider, useRateLimit, type RateLimitContextValue } from './RateLimitContext';
 import { rpcFetch } from '@/src/lib/rpcClient';
 
-const rateLimitError = () => new Error('HTTP 429 Too Many Requests');
+const rateLimitError = () =>
+  Object.assign(new Error('HTTP 429 Too Many Requests'), { response: { status: 429 } });
 
 /**
  * Renders a consumer that records every context value it observes, so tests can

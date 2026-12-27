@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onRateLimit, rpcFetch, type RateLimitInfo } from "../rpcClient";
 
-const rateLimitError = () => new Error("HTTP 429 Too Many Requests");
+const rateLimitError = () =>
+  Object.assign(new Error("HTTP 429 Too Many Requests"), { response: { status: 429 } });
 
 describe("onRateLimit", () => {
   const unsubscribers: Array<() => void> = [];

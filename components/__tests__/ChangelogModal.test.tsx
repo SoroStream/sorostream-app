@@ -357,6 +357,10 @@ describe("ChangelogModal", () => {
         render(<ChangelogModal open={true} onClose={vi.fn()} />);
       });
 
+      await screen.findByText(/^Version /);
+
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
       await waitFor(() => {
         expect(localStorage.getItem(STORAGE_KEY)).toBe(MOCK_CHANGELOG.version);
       });
@@ -371,6 +375,10 @@ describe("ChangelogModal", () => {
       await act(async () => {
         render(<ChangelogModal open={true} onClose={vi.fn()} />);
       });
+
+      await screen.findByText(/^Version /);
+
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
 
       await waitFor(() => {
         expect(localStorage.getItem(STORAGE_KEY)).toBe("3.0.0");
@@ -402,6 +410,9 @@ describe("ChangelogModal", () => {
         <ChangelogModal open={true} onClose={onClose} />,
       );
 
+      await screen.findByText("Version " + MOCK_CHANGELOG.version);
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
       await waitFor(() =>
         expect(localStorage.getItem(STORAGE_KEY)).toBe(MOCK_CHANGELOG.version),
       );
@@ -417,6 +428,9 @@ describe("ChangelogModal", () => {
       await act(async () => {
         rerender(<ChangelogModal open={true} onClose={onClose} />);
       });
+
+      await screen.findByText("Version " + "5.0.0");
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
 
       await waitFor(() =>
         expect(localStorage.getItem(STORAGE_KEY)).toBe("5.0.0"),

@@ -16,7 +16,7 @@ vi.mock("@/src/lib/i18n", () => ({
   })[key],
 }));
 
-const ADDRESS = "GB7B2XS7YYUWVLXUYG6EWBEYHV4WTUY5VWFDOXWOITVNHAJBMMRV7ZGO";
+const ADDRESS = "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP";
 const NAME = "alice*stellar.org";
 
 describe("RecipientAutocomplete background re-verification (#785)", () => {
