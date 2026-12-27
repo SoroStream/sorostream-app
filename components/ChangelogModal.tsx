@@ -52,12 +52,12 @@ async function getChangelog(): Promise<Changelog | null> {
       return data;
     } catch {
       return null;
-    } finally {
-      if (inFlightChangelog === promise) {
-        inFlightChangelog = null;
-      }
     }
-  })();
+  })().finally(() => {
+    if (inFlightChangelog === promise) {
+      inFlightChangelog = null;
+    }
+  });
 
   inFlightChangelog = promise;
   return promise;

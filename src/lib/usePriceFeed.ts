@@ -78,6 +78,16 @@ export function usePriceFeed(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  // A new source (e.g. another token) must not keep showing the old price.
+  const depsKey = JSON.stringify(deps);
+  const [shownKey, setShownKey] = useState(depsKey);
+  if (shownKey !== depsKey) {
+    setShownKey(depsKey);
+    setPrice(null);
+    setError(null);
+    setLoading(true);
+  }
+
   useEffect(() => {
     let cancelled = false;
 

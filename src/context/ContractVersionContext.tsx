@@ -202,7 +202,7 @@ async function buildGetVersionXdr(
   const { Account, BASE_FEE, Operation, StrKey, TransactionBuilder } =
     await import("@stellar/stellar-sdk");
   const source = new Account(
-    StrKey.encodeEd25519PublicKey(new Uint8Array(32)),
+    StrKey.encodeEd25519PublicKey(Buffer.alloc(32)),
     "0",
   );
   const tx = new TransactionBuilder(source, {

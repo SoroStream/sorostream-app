@@ -62,6 +62,12 @@ function isRateLimitError(err: unknown): boolean {
     return candidate.status === 429;
   }
 
+  // HTTP client errors (axios, as thrown by stellar-sdk) nest the status.
+  const response = candidate.response;
+  if (response && typeof response === "object") {
+    if ((response as Record<string, unknown>).status === 429) return true;
+  }
+
   if (typeof candidate.code === "number" && RATE_LIMIT_RPC_CODES.has(candidate.code)) {
     return true;
   }

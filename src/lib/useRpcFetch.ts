@@ -39,6 +39,16 @@ function getToastState(toast: object): RpcToastState {
 export function useRpcFetch() {
   const toast = useToast();
   const { upsertPersistentToast, removeToast, addToast } = toast;
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    return () => {
+      controller.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   const fetch = useCallback(
     <T>(fn: () => Promise<T>): Promise<T> => {

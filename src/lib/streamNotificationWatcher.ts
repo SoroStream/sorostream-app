@@ -195,7 +195,7 @@ export async function checkStreamNotifications(providedStreams?: StreamData[]): 
     if (allowClaimable) {
       const threshold =
         streamPref.claimableThreshold ?? prefs.events.claimableThreshold ?? 100;
-      const claimableRaw = claimableNow(stream);
+      const claimableRaw = BigInt(claimableNow(stream));
       const thresholdStroops = thresholdToStroops(threshold);
       const isCrossed = claimableRaw >= thresholdStroops;
 
@@ -204,7 +204,7 @@ export async function checkStreamNotifications(providedStreams?: StreamData[]): 
       if (isCrossed) {
         if (!localStorage.getItem(keyClaimable)) {
           localStorage.setItem(keyClaimable, "true");
-          const formatted = formatStellarAmount(claimableRaw);
+          const formatted = formatStellarAmount(Number(claimableRaw));
           void dispatchPushNotification({
             title: "Withdrawal Available",
             body: `Claimable balance on Stream #${stream.id} has reached ${formatted} ${stream.token}.`,

@@ -333,7 +333,7 @@ export default function RecipientAutocomplete({
               <span>Resolving federation address…</span>
             </div>
           )}
-          {federationResolution.status === "resolved" && federationResolution.address && (
+          {federationResolution.status === "resolved" && federationResolution.address && !error && (
             <div className="flex items-start gap-2 w-full p-2 bg-green-900/20 border border-green-700/30 rounded text-green-300">
               <span className="text-lg">✓</span>
               <div>

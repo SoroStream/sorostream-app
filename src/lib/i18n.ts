@@ -18,7 +18,7 @@ function mergeWithFallback(
   const merged = { ...base };
   for (const ns of Object.keys(base) as Namespace[]) {
     if (override[ns]) {
-      merged[ns] = { ...base[ns], ...override[ns] } as Messages[typeof ns];
+      Object.assign(merged, { [ns]: { ...base[ns], ...override[ns] } });
     }
   }
   return merged;

@@ -1,5 +1,6 @@
 "use client";
 
+import { ServerKeypairAdapter } from "@/src/lib/wallets";
 import {
   createContext,
   useCallback,

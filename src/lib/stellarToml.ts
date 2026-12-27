@@ -86,6 +86,29 @@ interface TomlAccount {
   alias: string | null;
 }
 
+function unescapeTomlString(raw: string): string {
+  return raw.replace(/\\(.)/g, (_, ch: string) => {
+    switch (ch) {
+      case '"':
+        return '"';
+      case "\\":
+        return "\\";
+      case "n":
+        return "\n";
+      case "r":
+        return "\r";
+      case "t":
+        return "\t";
+      case "b":
+        return "\b";
+      case "f":
+        return "\f";
+      default:
+        return `\\${ch}`;
+    }
+  });
+}
+
 /**
  * Parse the [[ACCOUNTS]] sections of a stellar.toml document.
  * Only supports plain `key = "value"` pairs inside each block, which covers
