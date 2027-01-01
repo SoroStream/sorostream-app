@@ -9,7 +9,9 @@ import {
   generateTOTP,
   generateTOTPURI,
   hashSecret,
+  isValidTOTPFormat,
   normalizeBase32Secret,
+  validateTOTP,
   verifyHashedSecret,
   verifyTOTP,
 } from "../totp";
@@ -209,5 +211,59 @@ describe("verifyTOTP replay protection (#998)", () => {
     if (code1 !== code0) {
       expect(await verifyTOTP(SECRET, code1, { timestamp: t0 + stepMs })).toBe(true);
     }
+  });
+});
+
+describe("validateTOTP (#996)", () => {
+  const stepMs = 30_000;
+  const fixedNow = 1_700_000_010_000;
+  const otherSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+  it("checks 6-digit format via isValidTOTPFormat", () => {
+    expect(isValidTOTPFormat("123456")).toBe(true);
+    expect(isValidTOTPFormat("12345")).toBe(false);
+    expect(isValidTOTPFormat("1234567")).toBe(false);
+    expect(isValidTOTPFormat("12a456")).toBe(false);
+  });
+
+  it("matches RFC 6238 SHA-1 test vector for ASCII '12345678901234567890'", async () => {
+    // RFC 6238 Appendix B: T = 59s -> 287082 (8-digit); 6-digit tail is 287082.
+    const rfcCode59 = await generateTOTP(otherSecret, { timestamp: 59_000 });
+    expect(rfcCode59).toBe("287082");
+    expect(validateTOTP(otherSecret, "287082", 0, 59_000)).toBe(true);
+  });
+
+  it("validates token against the provided secret and rejects tokens from another secret", async () => {
+    const validToken = await generateTOTP(SECRET, { timestamp: fixedNow });
+    const wrongSecretToken = await generateTOTP(otherSecret, { timestamp: fixedNow });
+
+    expect(validateTOTP(SECRET, validToken, 0, fixedNow)).toBe(true);
+    expect(validateTOTP(" jbsw y3dp-ehpk 3pxp== ", validToken, 0, fixedNow)).toBe(true);
+    if (wrongSecretToken !== validToken) {
+      expect(validateTOTP(SECRET, wrongSecretToken, 0, fixedNow)).toBe(false);
+    }
+    expect(validateTOTP(SECRET, "abcdef", 1, fixedNow)).toBe(false);
+    expect(validateTOTP(SECRET, "12345", 1, fixedNow)).toBe(false);
+  });
+
+  it("respects the window parameter for adjacent and out-of-range time steps", async () => {
+    const prevStepToken = await generateTOTP(SECRET, { timestamp: fixedNow - stepMs });
+    const nextStepToken = await generateTOTP(SECRET, { timestamp: fixedNow + stepMs });
+    const twoStepsBackToken = await generateTOTP(SECRET, { timestamp: fixedNow - 2 * stepMs });
+
+    expect(validateTOTP(SECRET, prevStepToken, 0, fixedNow)).toBe(false);
+    expect(validateTOTP(SECRET, nextStepToken, 0, fixedNow)).toBe(false);
+
+    expect(validateTOTP(SECRET, prevStepToken, 1, fixedNow)).toBe(true);
+    expect(validateTOTP(SECRET, nextStepToken, 1, fixedNow)).toBe(true);
+    expect(validateTOTP(SECRET, twoStepsBackToken, 1, fixedNow)).toBe(false);
+    expect(validateTOTP(SECRET, twoStepsBackToken, 2, fixedNow)).toBe(true);
+  });
+
+  it("throws on invalid Base32 secrets or invalid window values", () => {
+    expect(() => validateTOTP("", "123456", 1, fixedNow)).toThrow(TypeError);
+    expect(() => validateTOTP("NOT_BASE32!", "123456", 1, fixedNow)).toThrow(TypeError);
+    expect(() => validateTOTP(SECRET, "123456", -1, fixedNow)).toThrow(RangeError);
+    expect(() => validateTOTP(SECRET, "123456", 1.5, fixedNow)).toThrow(RangeError);
   });
 });

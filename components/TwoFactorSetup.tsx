@@ -7,7 +7,7 @@ import {
   generateSecret,
   generateTOTPURI,
   generateRecoveryCodes,
-  validateTOTP,
+  isValidTOTPFormat,
   verifyTOTP,
   hashSecret,
   isValidRecoveryCode,
@@ -116,7 +116,7 @@ export default function TwoFactorSetup({
   const handleVerifyCode = async () => {
     setError("");
     
-    if (!validateTOTP(secret, verificationCode)) {
+    if (!isValidTOTPFormat(verificationCode)) {
       setError("Invalid code format. Please enter a 6-digit code.");
       return;
     }
